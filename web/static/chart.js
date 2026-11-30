@@ -550,10 +550,13 @@
     if (!players && logos && state.labels === "standouts") want = 0;
     if (players && state.team && state.labels === "standouts") want = state.only ? Math.min(shown.length, 40) : 0;   // the club's names, no others
     var visible = shown.filter(function (r) { return r._in; });
-    var hitList = visible.filter(function (r) { return r._hit; }), hits = hitList.length;
-    hitList.sort(function (a, b) { return !!b._found - !!a._found; });   // a searched name before the club's others
+    // The club's dots in order of how much they stand out on the whole chart (Ruth before a bench
+    // player), a searched name first. Data order would name an arbitrary 24 of a club's hundreds.
+    var ranked = want >= visible.length ? visible : standoutOrder(visible, m, width - m.l - m.r, ph);
+    var hitList = ranked.filter(function (r) { return r._hit; }), hits = hitList.length;
+    hitList.sort(function (a, b) { return !!b._found - !!a._found; });
     var order = want >= visible.length ? visible
-      : hitList.concat(standoutOrder(visible.filter(function (r) { return !r._hit; }), m, width - m.l - m.r, ph));
+      : hitList.concat(ranked.filter(function (r) { return !r._hit; }));
     var boxes = [];
     function free(box) {
       if (box.x < m.l - 2 || box.x + box.w > width - 2 || box.y < m.t - 2 || box.y + box.h > m.t + ph + 2) return false;
