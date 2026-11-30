@@ -303,14 +303,14 @@
     }
     shown.forEach(function (r) { r._score = az ? (r._px + r._py + r._pz) / 3 : (r._px + r._py) / 2; });
     var needle = fold(state.find.trim());
-    // With a team and a name both, the hits are that club's players whose name matches. ("Only show"
-    // has already removed everyone else, so the club needs no highlight there.)
+    // A team and a name both: either one lights a dot (the club's players, plus whoever matches the
+    // name on any club). ("Only show" has already removed everyone else, so the club needs no highlight there.)
     var lit = teamOn && !state.only;
     var focus = !!needle || lit;
     svg.classList.toggle("team-on", lit);
     shown.forEach(function (r) {
-      r._hit = focus && (!needle || fold(r.name + " " + r.team + (r.season ? " " + r.season : "")).indexOf(needle) !== -1) &&
-        (!lit || teamHas(r));
+      r._found = !!needle && fold(r.name + " " + r.team + (r.season ? " " + r.season : "")).indexOf(needle) !== -1;
+      r._hit = r._found || (lit && teamHas(r));
     });
     // A team chart and a player's name: no club is called that, so light up his clubs.
     var via = null;
@@ -347,7 +347,7 @@
     if (!players || !state.team || !data) { note.hidden = true; return; }
     var rows = data.rows.filter(teamHas).length, who = data.kind === "pit" ? "pitchers" : "hitters";
     var unit = data.split ? (data.kind === "pit" ? "pitcher" : "hitter") + "-seasons" : who;
-    var lit = shown.filter(function (r) { return r._hit; });
+    var lit = shown.filter(teamHas);
     var lost = !data.axes.z && lit.length && !lit.some(function (r) { return r._in !== false; });
     note.textContent = rows ? teamLabel() + ": " + rows.toLocaleString() + " of " + data.rows.length.toLocaleString() + " " + unit + "." +
         (lost ? " Outside the zoomed area: tap Reset." : "")
@@ -391,7 +391,8 @@
     var note = $("find-note"), typed = state.find.trim();
     note.textContent = "";
     if (!typed) { note.hidden = true; return; }
-    var hits = shown.filter(function (r) { return r._hit; });
+    // Players: what the name found (a highlighted club lights dots of its own). Team charts: what lit up.
+    var hits = shown.filter(function (r) { return players ? r._found : r._hit; });
     var say = function (text) { note.appendChild(document.createTextNode(text)); };
     if (!players && via) {
       if (via.players.length) {
@@ -413,9 +414,7 @@
     } else if (!players && !hits.length) {
       say(fold(typed).length < 3 ? "Type at least 3 letters to find a player\u2019s team." : "Looking for a player\u2026");
     } else if (players && !hits.length) {
-      say(state.team && !state.only
-        ? "No " + teamLabel() + " player matches \u201c" + typed + "\u201d."
-        : "No one on this chart matches \u201c" + typed + "\u201d. The minimum or a filter may leave him out.");
+      say("No one on this chart matches \u201c" + typed + "\u201d. The minimum or a filter may leave him out.");
     } else if (!data.axes.z && !hits.some(function (r) { return r._in !== false; })) {
       say("Outside the zoomed area: tap Reset to see " + (hits.length === 1 ? "it" : "them") + ".");
     } else {
@@ -495,7 +494,9 @@
       var groups = {};
       shown.forEach(function (r) { (groups[r.id] = groups[r.id] || []).push(r); });
       var ids = Object.keys(groups);
-      var chosen = focus ? ids.filter(function (id) { return groups[id].some(function (r) { return r._hit; }); }).slice(0, 24)
+      var found = function (id) { return groups[id].some(function (r) { return r._found; }); };
+      var chosen = focus ? ids.filter(function (id) { return groups[id].some(function (r) { return r._hit; }); })
+          .sort(function (a, b) { return found(b) - found(a); }).slice(0, 24)
         : ids.map(function (id) {
             var g = groups[id], s = 0; g.forEach(function (r) { s += r._score; }); return [id, s / g.length * Math.min(g.length, 6)];
           }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, players ? 10 : 8).map(function (p) { return p[0]; });
@@ -544,6 +545,7 @@
     if (players && state.team && state.labels === "standouts") want = state.only ? Math.min(shown.length, 40) : 0;   // the club's names, no others
     var visible = shown.filter(function (r) { return r._in; });
     var hitList = visible.filter(function (r) { return r._hit; }), hits = hitList.length;
+    hitList.sort(function (a, b) { return !!b._found - !!a._found; });   // a searched name before the club's others
     var order = want >= visible.length ? visible
       : hitList.concat(standoutOrder(visible.filter(function (r) { return !r._hit; }), m, width - m.l - m.r, ph));
     var boxes = [];
@@ -771,7 +773,7 @@
     }
     // Each label goes right of its dot, else left; a standout whose label would
     // overlap another is skipped (searched names are always drawn).
-    var toName = shown.filter(function (r) { return r._hit; }).slice(0, 20).concat(named.filter(function (r) { return !r._hit; }));
+    var toName = shown.filter(function (r) { return r._hit; }).sort(function (a, b) { return !!b._found - !!a._found; }).slice(0, 20).concat(named.filter(function (r) { return !r._hit; }));
     toName.forEach(function (r) {     // a name must not cover another named dot
       var d = r._r + 1;
       boxes3.push({ x: r._x - d, y: r._y - d, w: 2 * d, h: 2 * d });
