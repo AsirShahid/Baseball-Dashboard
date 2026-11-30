@@ -161,6 +161,13 @@ def chart_payload(args) -> dict:
             return {"error": f"{axes[a][1]} has data for {info['first']}\u2013{info['last']} only."}
         if info and info["first"] > lo:
             notes.append(f"{axes[a][1]} starts in {info['first']}.")
+    if view == "player" and lo != hi and (_age_bound(args.get("age_min")) is not None
+                                          or _age_bound(args.get("age_max")) is not None):
+        a, b = _age_bound(args.get("age_min")), _age_bound(args.get("age_max"))
+        text = (f"ages {a} to {b}" if a is not None and b is not None else f"age {a} and over" if a is not None
+                else f"age {b} and under")
+        notes.append(("Each dot is a season at " + text + "." if split else
+                      f"Only seasons at {text} count: each player's total over just those seasons."))
     seasons_list = [(s, s) for s in range(lo, hi + 1)] if (split or era) else [(lo, hi)]
     if view == "team":
         rows = _team_rows(axes, seasons_list, args, era)
@@ -223,13 +230,17 @@ def _player_rows(kind, axes, seasons_list, args, era):
     # basketball dot needs each stat's minimum. Counts alone fall back to the first of them,
     # or bWAR against fWAR drew every hitter-season, pitchers batting included (24,168 since 2000).
     rules = _rules(axes)
+    # Age filter: only the seasons in which he was that age count (a span adds up just those, so
+    # "max 30" is each player's career through age 30). The era percentiles are still ranked
+    # against every qualified player that season, whatever the filter shows.
+    lo_age, hi_age = _age_bound(args.get("age_min")), _age_bound(args.get("age_max"))
     split = len(seasons_list) > 1 and args.get("split") == "season" or args.get("path") == "1"
     out = []
     for lo, hi in seasons_list:
         fids = queries.club_fids(kind, lo, hi)   # every club he played for, for the Team highlight
         lines, _info = queries.lines_for(kind, lo, hi, stats, min_mode="n", min_value=0 if lo != hi else 1,
                                          team=args.get("team", ""), league=args.get("league", ""),
-                                         pos=args.get("pos", ""))
+                                         pos=args.get("pos", ""), age=(lo_age, hi_age))
         if era:
             # The pool is every qualified player in his league group that season,
             # whatever the team, league or position filter shows.
@@ -268,12 +279,6 @@ def _player_rows(kind, axes, seasons_list, args, era):
                           for rule in rules)]
         elif min_mode == "n":
             out = [r for r in out if (r.get("w") or 0) >= min_value]
-    # Age filter: his age in the season shown (a span's dot: his age in its last season). It only hides
-    # dots, after the era percentiles were ranked, so it never changes who a value is ranked against.
-    lo_age, hi_age = _age_bound(args.get("age_min")), _age_bound(args.get("age_max"))
-    if lo_age is not None or hi_age is not None:
-        out = [r for r in out if r.get("age") is not None
-               and (lo_age is None or r["age"] >= lo_age) and (hi_age is None or r["age"] <= hi_age)]
     return out
 
 

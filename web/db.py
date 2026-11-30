@@ -228,6 +228,18 @@ def _league_season(kind: str, season: int, stats: tuple, which: str) -> Table:
     return Table(out.ident + who, cols, out.seasons)
 
 
+def in_age(age, value) -> bool:
+    """Is a player's age inside (min, max)? No age never is, once either end is set."""
+    low, high = age
+    if low is None and high is None:
+        return True
+    return value is not None and (low is None or value >= low) and (high is None or value <= high)
+
+
+def _in_age(t: Table, age: tuple) -> Table:
+    return _subset(t, [i for i, r in enumerate(t.ident) if in_age(age, r.get("age"))])
+
+
 def _roll_up(kind: str, parts: list, need: tuple, lo: int, hi: int) -> Table:
     if not parts:
         return Table([], {s: np.zeros(0) for s in need}, (lo, hi))
@@ -258,7 +270,7 @@ def _roll_up(kind: str, parts: list, need: tuple, lo: int, hi: int) -> Table:
 
 
 @cached
-def table(kind: str, lo: int, hi: int, stats: tuple, league: str = "") -> Table:
+def table(kind: str, lo: int, hi: int, stats: tuple, league: str = "", age: tuple | None = None) -> Table:
     """One row per player (or team) over seasons lo..hi; one season when lo == hi.
 
     Ranges roll up per player: counts add, rates are averaged by what they
@@ -267,10 +279,18 @@ def table(kind: str, lo: int, hi: int, stats: tuple, league: str = "") -> Table:
     season in it (or "- - -" for a traded player).
 
     With `league` (AL, NL or a division) only play in it counts: a club's seasons
-    in it, a player's seasons and stints with its clubs (_league_season)."""
+    in it, a player's seasons and stints with its clubs (_league_season).
+
+    With `age` = (min, max) (either may be None) a range counts only the seasons in which a
+    player was that age: the chart's age filter, "through age 30" or "ages 25 to 29"."""
     weight = "IP" if PITCHING[kind] else "PA"
     extra = _SAVANT_PARTS if any(s in _SAVANT_REBUILT for s in stats) else ()
     need = tuple(dict.fromkeys(stats + (weight, "TG") + _PARTS[PITCHING[kind]] + extra))
+    if age and lo != hi and kind in ("bat", "pit"):
+        years = [s for s in seasons_with(kind) if lo <= s <= hi]
+        parts = [_in_age(_league_season(kind, s, need, league) if league else _season_table(kind, s, need), age)
+                 for s in years]
+        return _roll_up(kind, parts, need, lo, hi)
     if league:
         years = [s for s in seasons_with(kind) if lo <= s <= hi]
         parts = [_league_season(kind, s, need, league) for s in years]

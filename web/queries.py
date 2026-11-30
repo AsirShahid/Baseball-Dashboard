@@ -237,12 +237,13 @@ def _role(row_cols, i) -> str:
 
 
 def lines_for(kind: str, lo: int, hi: int, stats: tuple, *, min_mode="q", min_value=0,
-              team="", league="", pos="", rule_stats=None) -> tuple[list[dict], dict]:
+              team="", league="", pos="", rule_stats=None, age=None) -> tuple[list[dict], dict]:
     """Player rows for a table or chart, filtered. Returns (lines, info)."""
     stats = tuple(dict.fromkeys(stats))
     extra = ("G", "GS") if kind == PIT else ("G",)
     # With AL or NL picked, the table holds only play in that league (db.table).
-    t = db.table(kind, lo, hi, tuple(dict.fromkeys(stats + extra)), league)
+    age = age if age and (age[0] is not None or age[1] is not None) else None
+    t = db.table(kind, lo, hi, tuple(dict.fromkeys(stats + extra)), league, age)
     need, have, ok = qualifying(kind, t)
     names = people()
     unit = "PA" if kind == BAT else "IP"
@@ -266,6 +267,8 @@ def lines_for(kind: str, lo: int, hi: int, stats: tuple, *, min_mode="q", min_va
         if pos and kind == PIT and role != pos:
             continue
         if min_mode == "n" and have[i] < min_value:
+            continue
+        if age and not db.in_age(age, r.get("age")):   # one season; a range was already cut by season
             continue
         line = {"pid": r["pid"], "name": p["name"], "team": code, "age": r.get("age"),
                 "pos": role or _short_pos(position), "first": r.get("first", lo), "last": r.get("last", hi),

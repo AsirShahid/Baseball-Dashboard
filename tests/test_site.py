@@ -1028,11 +1028,25 @@ def test_chart_age_filter(client):
 
 
 def test_chart_age_filter_over_a_span(client):
-    span = dict(view="player", kind="bat", x="OPS", y="WAR", season=1955, to=2024, min=0)
+    span = dict(view="player", kind="bat", x="HR", y="PA", season=1955, to=2024, min=0)
     split = _chart(client, **span, split="season", age_max=24)
     assert split and all(r["age"] <= 24 for r in split)
-    # Combined, a dot is his age in the last season of the span.
-    comb = _chart(client, **span, age_min=35)
-    assert all(r["age"] >= 35 for r in comb)
+    # Combined, only the seasons at those ages are added up: his total is the sum of his split dots.
+    comb = {r["id"]: r for r in _chart(client, **span, age_max=24)}
+    mine: dict = {}
+    for r in split:
+        mine.setdefault(r["id"], [0, 0])
+        mine[r["id"]][0] += r["x"]; mine[r["id"]][1] += r["y"]
+    assert comb and set(mine) <= set(comb)
+    assert all(not comb[p]["y"] for p in set(comb) - set(mine))   # the rest never batted at those ages
+    for pid, (hr, pa) in mine.items():
+        assert (comb[pid]["x"], comb[pid]["y"]) == (hr, pa)
+    # More than the unfiltered span would show can never appear: a total cannot grow.
+    everything = {r["id"]: r for r in _chart(client, **span)}
+    assert all(comb[p]["y"] <= everything[p]["y"] for p in comb)
+    old = _chart(client, **span, age_min=35)
+    assert old and all(r["age"] >= 35 for r in old)
     era = _chart(client, **span, era=1, age_min=35)
     assert all(r["age"] >= 35 for r in era)
+    note = client.get("/api/chart?view=player&kind=bat&x=HR&y=PA&season=1955&to=2024&min=0&age_max=24").get_json()["notes"]
+    assert any("ages" not in n and "age 24 and under" in n for n in note)
