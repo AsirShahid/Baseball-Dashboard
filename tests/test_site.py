@@ -908,6 +908,35 @@ def test_team_chart_find_lights_up_a_players_clubs(client):
     assert 'id="c-find-note"' in client.get("/chart").get_data(as_text=True)
 
 
+def test_player_chart_rows_say_which_clubs_each_player_played_for(client, app, con):
+    """The Team menu highlights on the chart: each row carries franchise ids (every club, by stints),
+    and the menu lists the clubs with theirs. The API no longer needs a team to filter by."""
+    html = page(client, "/chart")
+    nyy = con.execute("SELECT teamid FROM team_seasons WHERE season=2024 AND team='NYY'").fetchone()[0]
+    assert f'<option value="NYY" data-fid="{nyy}">' in html and 'id="c-only"' in html
+    data = client.get("/api/chart?view=player&kind=bat&x=wRC%2B&y=WAR&season=2024&min=1").get_json()
+    field = data["fields"].index("fids")
+    by_id = {r[0]: r for r in data["rows"]}
+    assert by_id[JUDGE][field] == [nyy]
+    # a traded player's season line says only "- - -"; his clubs are his stints
+    traded = con.execute("SELECT pid FROM rows WHERE kind='bat' AND season=2024 AND team='- - -'").fetchall()
+    many = [by_id[t[0]][field] for t in traded if t[0] in by_id]
+    assert many and all(len(f) >= 2 for f in many)
+    # the same players whatever team the old filter named: the whole league stays
+    assert len(client.get("/api/chart?view=player&kind=bat&x=wRC%2B&y=WAR&season=2024&min=1&team=NYY").get_json()["rows"]) < len(data["rows"])
+    # pitchers read the pitching rows and stints
+    pit = client.get("/api/chart?view=player&kind=pit&x=FIP&y=ERA&season=2024&min=1").get_json()
+    assert all(r[pit["fields"].index("fids")] for r in pit["rows"])
+    # a span counts the club by franchise: the 1955 Brooklyn Dodgers are the Dodgers of 2024
+    lad = con.execute("SELECT teamid FROM team_seasons WHERE season=2024 AND team='LAD'").fetchone()[0]
+    snider = con.execute("SELECT pid FROM rows WHERE kind='bat' AND season=1955 AND team='BRO' LIMIT 1").fetchone()[0]
+    from web import queries
+    with app.app_context():
+        assert lad in queries.club_fids("bat", 1955, 2024)[snider]
+        assert queries.club_fids("bat", 1955, 1955)[snider] == [lad]     # BRO then, the same franchise as LAD
+        assert queries.club_fids("bat", 2024, 2024).get(snider) is None     # no 2024 season: no clubs
+
+
 def test_stat_ranges_on_players(client, app):
     """?f=stat:lo:hi keeps players whose value, as the table shows it, is inside the range."""
     from web import queries, ranges

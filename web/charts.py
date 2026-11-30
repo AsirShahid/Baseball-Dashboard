@@ -92,6 +92,7 @@ def chart_state(args) -> dict:
             "rank": args.get("rank", ""), "logos": args.get("logos", "1" if view == "team" else ""),
             "mean": args.get("mean", "1"), "min": args.get("min", "q"), "team": args.get("team", ""),
             "league": args.get("league", ""), "pos": args.get("pos", ""), "find": args.get("find", ""),
+            "only": args.get("only", ""),
             "labels": args.get("labels", "standouts")}
 
 
@@ -175,7 +176,7 @@ def chart_payload(args) -> dict:
         out_axes[a] = {"key": stat, "kind": k, "label": (("Hitting " if k == "bat" else "Pitching ") + c["head"])
                        if view == "team" else c["head"], "name": c["name"],
                        "fmt": "pctl" if era else c["fmt"], "better": c["better"], "rule": c["rule"]}
-    fields = ["id", "name", "team", "season", "logo", "x", "y", "z", "w", "first", "last", "lg"]
+    fields = ["id", "name", "team", "season", "logo", "x", "y", "z", "w", "first", "last", "lg", "fids"]
     return {"view": view, "kind": kind, "lo": lo, "hi": hi, "split": split, "era": era,
             "axes": out_axes, "fields": fields,
             "rows": [[r.get(f) for f in fields] for r in rows], "count": len(rows),
@@ -224,6 +225,7 @@ def _player_rows(kind, axes, seasons_list, args, era):
     split = len(seasons_list) > 1 and args.get("split") == "season" or args.get("path") == "1"
     out = []
     for lo, hi in seasons_list:
+        fids = queries.club_fids(kind, lo, hi)   # every club he played for, for the Team highlight
         lines, _info = queries.lines_for(kind, lo, hi, stats, min_mode="n", min_value=0 if lo != hi else 1,
                                          team=args.get("team", ""), league=args.get("league", ""),
                                          pos=args.get("pos", ""))
@@ -250,6 +252,7 @@ def _player_rows(kind, axes, seasons_list, args, era):
             row = {"id": l["pid"], "name": l["name"], "team": l["team"], "season": lo if lo == hi else None,
                    "first": l.get("first"), "last": l.get("last"),
                    "w": _clean(l.get("PA" if kind == "bat" else "IP")), "hv": l["have_by"],
+                   "fids": fids.get(l["pid"], []),
                    "logo": queries.logo_url(l["team"], l.get("season")) if l["team"] != T.MULTI_TEAM else None}
             for a, (_k, stat, _c) in axes.items():
                 row[a] = _clean(l.get("_" + a) if era else l.get(stat))
@@ -316,7 +319,9 @@ def _combine_era(rows):
     """Season percentiles -> one point per player or team, weighted by PA (or IP)."""
     groups: dict = {}
     for r in rows:
-        g = groups.setdefault(r["id"], {**r, "_n": {}, "_d": {}, "_hv": {}, "first": r["season"], "last": r["season"]})
+        g = groups.setdefault(r["id"], {**r, "_n": {}, "_d": {}, "_hv": {}, "_f": set(),
+                                        "first": r["season"], "last": r["season"]})
+        g["_f"].update(r.get("fids") or [])
         w = r.get("w") or 1.0
         for rule, have in (r.get("hv") or {}).items():
             g["_hv"][rule] = g["_hv"].get(rule, 0.0) + have
@@ -336,6 +341,8 @@ def _combine_era(rows):
         row["season"] = None
         row["w"] = round(g.get("_w", 0.0), 1)
         row["hv"] = g["_hv"]
+        if g["_f"]:
+            row["fids"] = sorted(g["_f"])
         out.append(row)
     return out
 

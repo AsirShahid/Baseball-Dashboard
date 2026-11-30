@@ -268,7 +268,7 @@ def chart():
     menus = {k: [[title, [[c["key"], c["name"], c["fmt"], c["better"], c["head"]] for c in cols]]
                  for title, cols in queries.stat_menu(k)] for k in ("bat", "pit")}
     latest = queries.latest_season()
-    teams_now = sorted(((code, r["name"]) for code, r in queries.team_seasons(latest).items()),
+    teams_now = sorted(((code, r["name"], r["teamid"]) for code, r in queries.team_seasons(latest).items()),
                        key=lambda x: x[1])
     return render_template("chart.html", state=charts.chart_state(request.args), menus=menus,
                            presets=charts.PRESETS, teams_now=teams_now, colors=charts.team_colors())

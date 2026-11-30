@@ -17,7 +17,8 @@ front-end framework. Live at [baseball.asir.dev](https://baseball.asir.dev).
 - **Compare**: up to four players side by side over any span.
 - **Charts**: any stat against any other (about 950 to pick from) for teams or players, in a
   season or a span; season-by-season points and trajectories, era-adjusted percentiles,
-  trend line with r², a rotatable 3D mode, team logos, CSV download and shareable links.
+  trend line with r², a rotatable 3D mode, team logos, CSV download and shareable links. A team can be highlighted on the player
+  chart with the rest of the league still drawn, and Teams / Players keeps the stats on the axes.
   Old share links from the Dash site redirect here.
 - **Home-screen app**: installable on phones, and pages you have opened work offline (NOTES.md,
   2026-11-11).

@@ -665,3 +665,40 @@ every rate to FanGraphs' 3.1 PA / 1 IP, whichever site it came from.
 - Deployed 2026-11-28 04:30 UTC (11:30 PM ET Nov 27). Rollback: `docker tag
   baseball-site:pre-perstat-20261128 baseball-site:latest`, then `docker compose up -d --no-deps --no-build
   baseball-dashboard` from `vps-infra/stacks/baseball-dashboard`.
+
+## 2026-11-29: Team menu highlights on the player chart; Teams <-> Players keeps the stats
+
+Asir: pick a team on the player chart and light its players while every other player stays on the
+chart; and click Teams while looking at, say, K% against Contact% and see those stats.
+
+- **Highlight, not filter.** The Players chart's Team menu (now "Highlight team", first option
+  "None") no longer sends `team` to `/api/chart`; the data is the whole league and `chart.js` lights
+  the club's dots (white ring, labelled by name) while the rest fade to 34% (`.team-on` on the svg,
+  `app.css`; Find still fades to 16%). One note under the menu says how many are lit ("New York
+  Yankees: 4 of 135 hitters. Qualified hitters only: lower Min PA for more."). "Only show that team"
+  (`only=1` in the link) keeps the old behaviour: just the club, ranked among itself, every name
+  labelled. Team plus Find: the hits are that club's players whose name matches. Percentiles, colours
+  and the Best list now rank against the whole league while a team is highlighted.
+- **Who counts as a club's player.** Everyone who played for it in the seasons shown, by
+  **franchise**: rows carry `fids` (`queries.club_fids`: `bat`/`pit` rows plus the per-club `sbat`/`spit`
+  stints, "- - -" rows skipped; a span unions its seasons, `_combine_era` unions per-season sets). A
+  traded player lights under every club he played for (the old filter matched only the club on his
+  season line, so a traded player never matched, and over a span only his last club did). The menu
+  options carry `data-fid`; Expos seasons light the Nationals, Brooklyn the Dodgers. An old link to a
+  club the menu no longer lists falls back to the code on his line. `team=` in a link now means
+  highlight; the API still accepts it as a filter (old Dash links), the page just no longer sends it.
+- **Teams <-> Players** (`switchView` in `chart.js`): hitters' "K%" becomes "bat:K%" and back; the kind
+  (hitters or pitchers) follows what the axes name. X and Y must both exist in the other view, else
+  both go back to its default pair, never half of each; Depth (Z) is kept if it exists. Season or span,
+  Era-adjusted and the other settings already carried. The "Show players" button under Find uses it too.
+- Tests: `test_player_chart_rows_say_which_clubs_each_player_played_for` (fids for a traded player,
+  pitchers, a span by franchise, the menu's `data-fid`); `pytest tests -q`: 102 passed. Browser
+  (Playwright) on the candidate and then the production container, live data, 26 checks: the whole
+  league stays on the chart with a team on, names only for the club, only-mode count and URL, find plus
+  team, 2000-05 range lighting Expos players and traded players (77 lit; the old filter matched 22),
+  trajectories and 3D with a team, a link with `team=`, both directions of the stat carry for hitters
+  and pitchers, the mixed teams chart falling back to the default pair, 412 px with no sideways scroll,
+  no console errors.
+- Deployed 2026-11-30 04:25 UTC (11:25 PM ET Nov 29); `chart.js?v=1a22aafa1b8`. Rollback: `docker tag
+  baseball-site:pre-teamhl-20261129 baseball-site:latest`, then `docker compose up -d --no-deps
+  --no-build baseball-dashboard` from `vps-infra/stacks/baseball-dashboard`.

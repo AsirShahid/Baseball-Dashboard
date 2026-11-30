@@ -31,9 +31,14 @@
     trend: init.trend === "1", color: init.rank === "1" ? "rank" : (init.color || "rank"),
     logos: init.logos !== "0", mean: init.mean !== "0", min: init.min || "q",
     team: init.team || "", league: init.league || "", pos: init.pos || "",
-    find: init.find || "", labels: init.labels || "standouts"
+    find: init.find || "", labels: init.labels || "standouts", only: init.only === "1" && !!init.team
   };
   var data = null, shown = [], pinned = null, hovered = null, loads = 0;
+  // The Team menu's clubs: code -> {name, franchise id} (a player's rows carry franchise ids, fids).
+  var TEAMS = {};
+  Array.prototype.forEach.call($("team").options, function (o) {
+    if (o.value) TEAMS[o.value] = { name: o.textContent, fid: o.dataset.fid ? +o.dataset.fid : null };
+  });
   // Team charts: players whose name matches Find, and the clubs they played for.
   var finder = { key: "", players: null }, finds = 0, findFetch = null;
   var rot = { yaw: -0.6, pitch: 0.35, zoom: 1 };
@@ -140,7 +145,7 @@
         });
         select.appendChild(box);
       });
-      if (state[id] && !COLS[state[id]]) state[id] = id === "z" ? "" : DEFAULTS[key()][id === "x" ? 0 : 1];
+      if (id === "z" ? state.z && !COLS[state.z] : !COLS[state[id]]) state[id] = id === "z" ? "" : DEFAULTS[key()][id === "x" ? 0 : 1];
       select.value = state[id];
     });
     var presets = $("presets");
@@ -159,6 +164,8 @@
     $("kind").hidden = !players;
     $("player-filters").hidden = !players;
     $("team-field").hidden = !players;
+    $("only-row").hidden = !players;
+    $("only").disabled = !state.team;
     $("logos-row").hidden = players;
     $("season").value = state.season; $("to").value = state.to;
     if (state.to !== state.season) ranged = true;
@@ -179,7 +186,7 @@
     var pos = state.kind === "pit" ? [["", "All"], ["SP", "Starters"], ["RP", "Relievers"]]
       : [["", "All"], ["C", "C"], ["1B", "1B"], ["2B", "2B"], ["3B", "3B"], ["SS", "SS"], ["OF", "OF"], ["DH", "DH"]];
     fillSelect($("pos"), pos, state.pos);
-    $("team").value = state.team; $("league").value = state.league;
+    $("team").value = state.team; $("league").value = state.league; $("only").checked = state.only;
     $("split").checked = state.split; $("path").checked = state.path; $("era").checked = state.era;
     $("split").disabled = !span; $("path").disabled = !span || !!state.z;
     // Trend line, logos and trajectories are drawn on 2D charts only.
@@ -208,11 +215,12 @@
     if (state.era) out.set("era", "1");
     if (state.view === "player") {
       if (state.min !== "q") out.set("min", state.min);
-      if (state.team) out.set("team", state.team);
       if (state.pos) out.set("pos", state.pos);
     }
     if (state.league) out.set("league", state.league);
     if (forUrl) {
+      // The Team menu highlights on the chart; the data stays the whole league, so it is not an API parameter.
+      if (state.view === "player" && state.team) { out.set("team", state.team); if (state.only) out.set("only", "1"); }
       if (state.trend) out.set("trend", "1");
       if (state.color !== "rank") out.set("color", state.color);
       if (!state.mean) out.set("mean", "0");
@@ -263,6 +271,9 @@
     var ax = data.axes.x, ay = data.axes.y, az = data.axes.z;
     shown = data.rows;
     var players = data.view === "player";
+    // Players: the Team menu lights a club's players, everyone else stays (faded); "Only show" hides them.
+    var teamOn = players && !!state.team;
+    if (teamOn && state.only) shown = shown.filter(teamHas);
     var width = Math.max(300, Math.floor(plot.clientWidth - 20));
     var narrow = width < 560;
     var height = Math.round(Math.max(320, Math.min(660, width * (narrow ? 0.95 : 0.6))));
@@ -275,6 +286,7 @@
       " \u00b7 " + data.label + (data.need ? " \u00b7 " + data.need : "") + (data.notes.length ? " \u00b7 " + data.notes.join(" ") : "");
     if (!shown.length) {
       drawMessage(players ? "No players match. Lower the minimum or widen the filters." : "No teams match.");
+      teamNote(players);
       return;
     }
     if (data.era) {
@@ -291,8 +303,14 @@
     }
     shown.forEach(function (r) { r._score = az ? (r._px + r._py + r._pz) / 3 : (r._px + r._py) / 2; });
     var needle = fold(state.find.trim());
+    // With a team and a name both, the hits are that club's players whose name matches. ("Only show"
+    // has already removed everyone else, so the club needs no highlight there.)
+    var lit = teamOn && !state.only;
+    var focus = !!needle || lit;
+    svg.classList.toggle("team-on", lit);
     shown.forEach(function (r) {
-      r._hit = !!needle && fold(r.name + " " + r.team + (r.season ? " " + r.season : "")).indexOf(needle) !== -1;
+      r._hit = focus && (!needle || fold(r.name + " " + r.team + (r.season ? " " + r.season : "")).indexOf(needle) !== -1) &&
+        (!lit || teamHas(r));
     });
     // A team chart and a player's name: no club is called that, so light up his clubs.
     var via = null;
@@ -302,9 +320,10 @@
         r._hit = r.season ? !!via.seasons[r.season + ":" + r.team] : !!via.franchises[r.id];
       });
     }
-    if (az) draw3d(width, height, narrow); else draw2d(width, height, narrow, players, needle);
+    if (az) draw3d(width, height, narrow); else draw2d(width, height, narrow, players, focus);
     drawBoard(players);
     findNote(players, via);
+    teamNote(players);
     var zoomed = az ? rot.zoom !== 1 : !!zoom;
     $("zreset").classList.toggle("on", zoomed);
     $("zmode").hidden = !!az;
@@ -312,6 +331,29 @@
       ? "Drag to rotate \u00b7 pinch, Ctrl + scroll or +/\u2212 to zoom \u00b7 double-tap to reset"
       : (dragMode === "box" ? "Drag a box to zoom" : "Drag to pan") +
         " \u00b7 pinch or Ctrl + scroll to zoom \u00b7 double-tap to reset \u00b7 tap a dot for details";
+  }
+
+  // ------------------------------------------------------------- team highlight
+  // Did he play for the highlighted club in the seasons shown? By franchise (rows carry fids), else by
+  // the code on his line (an old link to a club the menu no longer lists).
+  function teamHas(r) {
+    var t = TEAMS[state.team];
+    return t && t.fid != null ? !!r.fids && r.fids.indexOf(t.fid) !== -1 : r.team === state.team;
+  }
+  function teamLabel() { return TEAMS[state.team] ? TEAMS[state.team].name : state.team; }
+  // One line under the menu: how many players are lit, or why none are.
+  function teamNote(players) {
+    var note = $("team-note");
+    if (!players || !state.team || !data) { note.hidden = true; return; }
+    var rows = data.rows.filter(teamHas).length, who = data.kind === "pit" ? "pitchers" : "hitters";
+    var unit = data.split ? (data.kind === "pit" ? "pitcher" : "hitter") + "-seasons" : who;
+    var lit = shown.filter(function (r) { return r._hit; });
+    var lost = !data.axes.z && lit.length && !lit.some(function (r) { return r._in !== false; });
+    note.textContent = rows ? teamLabel() + ": " + rows.toLocaleString() + " of " + data.rows.length.toLocaleString() + " " + unit + "." +
+        (lost ? " Outside the zoomed area: tap Reset." : "")
+      : "No " + teamLabel() + " " + who + " on this chart. The minimum, position or league may leave them out.";
+    if (rows && state.min === "q") note.textContent += " Qualified " + who + " only: lower Min " + (data.kind === "pit" ? "IP" : "PA") + " for more.";
+    note.hidden = false;
   }
 
   // ------------------------------------------------------------- find
@@ -361,10 +403,7 @@
           ": type more of the name." : ""));
         var button = document.createElement("button");
         button.type = "button"; button.textContent = "Show players";
-        button.addEventListener("click", function () {
-          state.view = "player"; state.x = DEFAULTS[key()][0]; state.y = DEFAULTS[key()][1]; state.z = "";
-          fillStats(); syncControls(); load();
-        });
+        button.addEventListener("click", function () { switchView("player", true); });
         note.appendChild(button);
       } else if (via.others.length) {
         say(via.others[0].name + " did not play in " + data.label + ".");
@@ -374,7 +413,9 @@
     } else if (!players && !hits.length) {
       say(fold(typed).length < 3 ? "Type at least 3 letters to find a player\u2019s team." : "Looking for a player\u2026");
     } else if (players && !hits.length) {
-      say("No one on this chart matches \u201c" + typed + "\u201d. The minimum or a filter may leave him out.");
+      say(state.team && !state.only
+        ? "No " + teamLabel() + " player matches \u201c" + typed + "\u201d."
+        : "No one on this chart matches \u201c" + typed + "\u201d. The minimum or a filter may leave him out.");
     } else if (!data.axes.z && !hits.some(function (r) { return r._in !== false; })) {
       say("Outside the zoomed area: tap Reset to see " + (hits.length === 1 ? "it" : "them") + ".");
     } else {
@@ -385,7 +426,7 @@
 
   function seasonTag(r) { return r.season ? " \u2019" + String(r.season).slice(2) : ""; }
 
-  function draw2d(width, height, narrow, players, needle) {
+  function draw2d(width, height, narrow, players, focus) {
     var ax = data.axes.x, ay = data.axes.y;
     var m = { l: narrow ? 42 : 56, r: 14, t: 10, b: narrow ? 38 : 44 };
     function extent(k) {
@@ -454,7 +495,7 @@
       var groups = {};
       shown.forEach(function (r) { (groups[r.id] = groups[r.id] || []).push(r); });
       var ids = Object.keys(groups);
-      var chosen = needle ? ids.filter(function (id) { return groups[id].some(function (r) { return r._hit; }); })
+      var chosen = focus ? ids.filter(function (id) { return groups[id].some(function (r) { return r._hit; }); }).slice(0, 24)
         : ids.map(function (id) {
             var g = groups[id], s = 0; g.forEach(function (r) { s += r._score; }); return [id, s / g.length * Math.min(g.length, 6)];
           }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, players ? 10 : 8).map(function (p) { return p[0]; });
@@ -471,7 +512,7 @@
 
     var logos = !players && state.logos;
     var layer = make("g", {}, inner);
-    var faded = !!needle || (data.split && state.path);
+    var faded = focus || (data.split && state.path);
     shown.filter(function (r) { return r._in; }).sort(function (a, b) { return (a._hit - b._hit) || (!!a._path - !!b._path); }).forEach(function (r) {
       var on = r._hit || r._path;
       var group = make("g", { class: "pt" + (faded && !on ? " faded" : "") + (r._hit ? " hit" : "") }, layer);
@@ -500,7 +541,7 @@
       : state.labels === "more" ? (narrow ? 16 : 36) : (narrow ? 8 : 16);
     if (!players && !logos && state.labels !== "none") want = shown.length;
     if (!players && logos && state.labels === "standouts") want = 0;
-    if (players && state.team && state.labels === "standouts") want = Math.min(shown.length, 40);
+    if (players && state.team && state.labels === "standouts") want = state.only ? Math.min(shown.length, 40) : 0;   // the club's names, no others
     var visible = shown.filter(function (r) { return r._in; });
     var hitList = visible.filter(function (r) { return r._hit; }), hits = hitList.length;
     var order = want >= visible.length ? visible
@@ -1029,11 +1070,33 @@
   }
 
   // -------------------------------------------------------------- wiring
+  // Teams <-> Players keeps the stats on the axes: "K%" for hitters is "bat:K%" for teams. Both X and Y
+  // must exist in the other view, else both go back to its default pair (never half of each).
+  function switchView(v, keepFind) {
+    var axes = [state.x, state.y, state.z];
+    if (v === "team") {
+      axes = axes.map(function (s) { return s ? state.kind + ":" + s : ""; });
+    } else {
+      var at = function (s) { return s.indexOf(":"); };
+      var named = axes.filter(function (s) { return at(s) > 0; }).map(function (s) { return s.slice(0, at(s)); });
+      var kind = named[0] === "pit" ? "pit" : "bat";
+      if (kind !== state.kind) { state.pos = ""; state.min = "q"; }
+      state.kind = kind;
+      axes = axes.map(function (s) { return at(s) > 0 && s.slice(0, at(s)) === kind ? s.slice(at(s) + 1) : ""; });
+    }
+    state.view = v;
+    if (!keepFind) state.find = "";
+    indexColumns();
+    var ok = axes[0] && axes[1] && COLS[axes[0]] && COLS[axes[1]];
+    state.x = ok ? axes[0] : DEFAULTS[key()][0];
+    state.y = ok ? axes[1] : DEFAULTS[key()][1];
+    state.z = ok && axes[2] && COLS[axes[2]] ? axes[2] : "";
+    fillStats(); syncControls(); load();
+  }
   $("view").addEventListener("click", function (event) {
     var v = event.target.dataset.v;
     if (!v || v === state.view) return;
-    state.view = v; state.x = DEFAULTS[key()][0]; state.y = DEFAULTS[key()][1]; state.z = ""; state.find = "";
-    fillStats(); syncControls(); load();
+    switchView(v, false);
   });
   $("kind").addEventListener("click", function (event) {
     var v = event.target.dataset.v;
@@ -1064,8 +1127,20 @@
       syncControls(); load();
     });
   });
-  ["x", "y", "z", "pos", "team", "league"].forEach(function (id) {
+  ["x", "y", "z", "pos", "league"].forEach(function (id) {
     $(id).addEventListener("change", function () { state[id] = this.value; if (id === "z") syncControls(); load(); });
+  });
+  // Team and "Only show that team" work on the data already loaded: no refetch.
+  $("team").addEventListener("change", function () {
+    state.team = this.value;
+    if (!state.team) state.only = false;
+    if (state.only) zoom = null;
+    syncControls(); update();
+  });
+  $("only").addEventListener("change", function () {
+    state.only = this.checked && !!state.team;
+    zoom = null;
+    update();
   });
   $("min").addEventListener("change", function () {
     if (this.value === "__custom") {

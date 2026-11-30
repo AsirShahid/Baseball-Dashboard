@@ -23,9 +23,11 @@
         <label class="field"><span>Position</span><select id="c-pos"></select></label>
       </div>
       <div class="pair">
-        <label class="field" id="c-team-field"><span>Team</span><select id="c-team"><option value="">All</option>{% for code, name in teams_now %}<option value="{{ code }}">{{ name }}</option>{% endfor %}</select></label>
+        <label class="field" id="c-team-field" title="Lights up one club's players; every other player stays on the chart, faded. A player counts for each club he played for in the seasons shown (Expos seasons count for the Nationals)."><span>Highlight team</span><select id="c-team"><option value="">None</option>{% for code, name, fid in teams_now %}<option value="{{ code }}" data-fid="{{ fid }}">{{ name }}</option>{% endfor %}</select></label>
         <label class="field"><span>League</span><select id="c-league"><option value="">MLB</option><option>AL</option><option>NL</option><option>AL East</option><option>AL Central</option><option>AL West</option><option>NL East</option><option>NL Central</option><option>NL West</option></select></label>
       </div>
+      <label class="check" id="c-only-row" title="Hide every player who is not on the highlighted team"><input type="checkbox" id="c-only"> Only show that team</label>
+      <div class="find-note" id="c-team-note" hidden></div>
       <label class="check" title="One point per season instead of one per span"><input type="checkbox" id="c-split"> Season by season</label>
       <label class="check" title="Connect each one's seasons in order: aging curves and rebuilds"><input type="checkbox" id="c-path"> Trajectories</label>
       <label class="check" title="Each value becomes its percentile that season (100 = best) among qualified players, or among all clubs, of the same league group: the AL and NL together, and every other league (Negro Leagues, Federal League, 19th-century leagues) on its own. Filters only hide points; they never change who a value is ranked against. Over a range of seasons, a point is the PA-weighted average (IP for pitchers) of its season percentiles."><input type="checkbox" id="c-era"> Era-adjusted (percentiles)</label>

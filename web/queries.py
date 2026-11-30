@@ -700,6 +700,18 @@ def chart_find(text: str, lo: int, hi: int, limit: int = 5) -> list[dict]:
     return out[:limit]
 
 
+@db.cached
+def club_fids(kind: str, lo: int, hi: int) -> dict:
+    """pid -> sorted franchise ids of every club he played for in lo..hi, a traded player's stints
+    included (his season row says only \"- - -\"). The chart's Team highlight reads it, by franchise
+    so an Expos season counts for the Nationals (NOTES.md, 2026-11-29)."""
+    out: dict = {}
+    for r in db.rows("SELECT pid, teamid FROM rows WHERE kind IN (?, ?) AND season BETWEEN ? AND ? "
+                     "AND team != ? AND teamid IS NOT NULL", kind, "s" + kind, lo, hi, T.MULTI_TEAM):
+        out.setdefault(r["pid"], set()).add(r["teamid"])
+    return {pid: sorted(ids) for pid, ids in out.items()}
+
+
 def logo_url(code, season=None):
     path = T.logo(code, season)
     return f"/logos/{path}" if path else None
