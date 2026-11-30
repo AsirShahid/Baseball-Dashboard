@@ -1006,3 +1006,33 @@ def test_long_tables_come_a_page_at_a_time(client, app):
     found = client.get("/players?season=2024&min=0&find=judge").get_data(as_text=True)
     assert 'data-name="Aaron Judge"' in found and "data-server-sort" not in found
     assert rows(client.get("/players?season=2024&min=0&per=50").get_data(as_text=True)) == 50
+
+
+# ---------- age filter ----------
+
+def test_chart_age_filter(client):
+    base = dict(view="player", kind="bat", x="wRC+", y="WAR", season=2024)
+    everyone = _chart(client, **base)
+    assert everyone and all(r["age"] for r in everyone)
+    young = _chart(client, **base, age_max=25)
+    assert young and len(young) < len(everyone) and all(r["age"] <= 25 for r in young)
+    mid = _chart(client, **base, age_min=30, age_max=32)
+    assert mid and all(30 <= r["age"] <= 32 for r in mid)
+    assert {r["id"] for r in young}.isdisjoint({r["id"] for r in mid})
+    assert _chart(client, **base, age_min=60) == []
+    assert len(_chart(client, **base, age_min="x")) == len(everyone)   # junk is ignored
+    # Era percentiles are ranked against the whole season, whatever the age filter shows.
+    full = {r["id"]: r["x"] for r in _chart(client, **base, era=1)}
+    for r in _chart(client, **base, era=1, age_max=25):
+        assert r["x"] == full[r["id"]]
+
+
+def test_chart_age_filter_over_a_span(client):
+    span = dict(view="player", kind="bat", x="OPS", y="WAR", season=1955, to=2024, min=0)
+    split = _chart(client, **span, split="season", age_max=24)
+    assert split and all(r["age"] <= 24 for r in split)
+    # Combined, a dot is his age in the last season of the span.
+    comb = _chart(client, **span, age_min=35)
+    assert all(r["age"] >= 35 for r in comb)
+    era = _chart(client, **span, era=1, age_min=35)
+    assert all(r["age"] >= 35 for r in era)

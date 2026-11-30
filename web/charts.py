@@ -92,6 +92,7 @@ def chart_state(args) -> dict:
             "rank": args.get("rank", ""), "logos": args.get("logos", "1" if view == "team" else ""),
             "mean": args.get("mean", "1"), "min": args.get("min", "q"), "team": args.get("team", ""),
             "league": args.get("league", ""), "pos": args.get("pos", ""), "find": args.get("find", ""),
+            "age_min": args.get("age_min", ""), "age_max": args.get("age_max", ""),
             "only": args.get("only", ""),
             "labels": args.get("labels", "standouts")}
 
@@ -176,7 +177,7 @@ def chart_payload(args) -> dict:
         out_axes[a] = {"key": stat, "kind": k, "label": (("Hitting " if k == "bat" else "Pitching ") + c["head"])
                        if view == "team" else c["head"], "name": c["name"],
                        "fmt": "pctl" if era else c["fmt"], "better": c["better"], "rule": c["rule"]}
-    fields = ["id", "name", "team", "season", "logo", "x", "y", "z", "w", "first", "last", "lg", "fids"]
+    fields = ["id", "name", "team", "season", "logo", "x", "y", "z", "w", "first", "last", "lg", "fids", "age"]
     return {"view": view, "kind": kind, "lo": lo, "hi": hi, "split": split, "era": era,
             "axes": out_axes, "fields": fields,
             "rows": [[r.get(f) for f in fields] for r in rows], "count": len(rows),
@@ -249,7 +250,8 @@ def _player_rows(kind, axes, seasons_list, args, era):
                 ok = (l["have"] or 0) >= min_value
             if (not era or split or lo == hi and len(seasons_list) == 1) and not ok:
                 continue
-            row = {"id": l["pid"], "name": l["name"], "team": l["team"], "season": lo if lo == hi else None,
+            row = {"id": l["pid"], "name": l["name"], "team": l["team"], "age": l.get("age"),
+                   "season": lo if lo == hi else None,
                    "first": l.get("first"), "last": l.get("last"),
                    "w": _clean(l.get("PA" if kind == "bat" else "IP")), "hv": l["have_by"],
                    "fids": fids.get(l["pid"], []),
@@ -266,7 +268,20 @@ def _player_rows(kind, axes, seasons_list, args, era):
                           for rule in rules)]
         elif min_mode == "n":
             out = [r for r in out if (r.get("w") or 0) >= min_value]
+    # Age filter: his age in the season shown (a span's dot: his age in its last season). It only hides
+    # dots, after the era percentiles were ranked, so it never changes who a value is ranked against.
+    lo_age, hi_age = _age_bound(args.get("age_min")), _age_bound(args.get("age_max"))
+    if lo_age is not None or hi_age is not None:
+        out = [r for r in out if r.get("age") is not None
+               and (lo_age is None or r["age"] >= lo_age) and (hi_age is None or r["age"] <= hi_age)]
     return out
+
+
+def _age_bound(raw):
+    try:
+        return int(raw) if raw not in (None, "") else None
+    except (TypeError, ValueError):
+        return None
 
 
 def _num(text):
@@ -331,7 +346,8 @@ def _combine_era(rows):
                 g["_d"][a] = g["_d"].get(a, 0.0) + w
         g["_w"] = g.get("_w", 0.0) + (r.get("w") or 0.0)
         if (r["season"] or 0) >= (g["last"] or 0):
-            g.update(team=r["team"], logo=r["logo"], name=r["name"], last=r["season"], lg=r.get("lg"))
+            g.update(team=r["team"], logo=r["logo"], name=r["name"], last=r["season"], lg=r.get("lg"),
+                     age=r.get("age"))
         g["first"] = min(g["first"], r["season"])
     out = []
     for g in groups.values():

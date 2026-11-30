@@ -276,7 +276,7 @@ def chart():
 
 @bp.route("/api/chart")
 def chart_data():
-    keys = ("view", "kind", "x", "y", "z", "season", "to", "split", "path", "era", "min", "team", "league", "pos")
+    keys = ("view", "kind", "x", "y", "z", "season", "to", "split", "path", "era", "min", "team", "league", "pos", "age_min", "age_max")
     return jsonify(charts.cached_payload(tuple((k, request.args.get(k, "")) for k in keys)))
 
 

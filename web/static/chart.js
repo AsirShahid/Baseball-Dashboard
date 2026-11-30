@@ -31,6 +31,7 @@
     trend: init.trend === "1", color: init.rank === "1" ? "rank" : (init.color || "rank"),
     logos: init.logos !== "0", mean: init.mean !== "0", min: init.min || "q",
     team: init.team || "", league: init.league || "", pos: init.pos || "",
+    age_min: init.age_min || "", age_max: init.age_max || "",
     find: init.find || "", labels: init.labels || "standouts", only: init.only === "1" && !!init.team
   };
   var data = null, shown = [], pinned = null, hovered = null, loads = 0;
@@ -162,7 +163,7 @@
     Array.prototype.forEach.call($("kind").children, function (b) { b.classList.toggle("on", b.dataset.v === state.kind); });
     var players = state.view === "player";
     $("kind").hidden = !players;
-    $("player-filters").hidden = !players;
+    $("player-filters").hidden = !players; $("age-filters").hidden = !players;
     $("team-field").hidden = !players;
     $("only-row").hidden = !players;
     $("only").disabled = !state.team;
@@ -186,6 +187,9 @@
     var pos = state.kind === "pit" ? [["", "All"], ["SP", "Starters"], ["RP", "Relievers"]]
       : [["", "All"], ["C", "C"], ["1B", "1B"], ["2B", "2B"], ["3B", "3B"], ["SS", "SS"], ["OF", "OF"], ["DH", "DH"]];
     fillSelect($("pos"), pos, state.pos);
+    var ages = [["", "Any"]];
+    for (var age = 17; age <= 50; age++) ages.push([String(age), String(age)]);
+    fillSelect($("age_min"), ages, state.age_min); fillSelect($("age_max"), ages, state.age_max);
     $("team").value = state.team; $("league").value = state.league; $("only").checked = state.only;
     $("split").checked = state.split; $("path").checked = state.path; $("era").checked = state.era;
     $("split").disabled = !span; $("path").disabled = !span || !!state.z;
@@ -216,6 +220,8 @@
     if (state.view === "player") {
       if (state.min !== "q") out.set("min", state.min);
       if (state.pos) out.set("pos", state.pos);
+      if (state.age_min) out.set("age_min", state.age_min);
+      if (state.age_max) out.set("age_max", state.age_max);
     }
     if (state.league) out.set("league", state.league);
     if (forUrl) {
@@ -855,6 +861,7 @@
       var a = data.axes[k];
       if (a) tip.appendChild(line(a.label, show(r[k], a.fmt)));
     });
+    if (data.view === "player" && r.age != null) tip.appendChild(line("Age", String(r.age)));
     if (data.view === "player" && r.w != null) tip.appendChild(line(data.kind === "pit" ? "IP" : "PA", show(r.w, data.kind === "pit" ? "ip" : "d0")));
     if (pin) {
       var link = document.createElement("a");
@@ -1042,6 +1049,7 @@
   function csv() {
     if (!data) return;
     var a = data.axes, head = ["name", "team", "season", "first", "last", data.kind === "pit" && data.view === "player" ? "IP" : "PA"];
+    if (data.view === "player") head.splice(2, 0, "age");
     ["x", "y", "z"].forEach(function (k) { if (a[k]) head.push(a[k].label + (data.era ? " (percentile)" : "")); });
     head.push("composite percentile");
     var lines = [head];
@@ -1058,6 +1066,7 @@
     var unit = data.kind === "pit" && data.view === "player" ? "ip" : "d0";
     shown.slice().sort(function (p, q) { return q._score - p._score; }).forEach(function (r) {
       var row = [r.name, r.team, r.season || "", r.first || "", r.last || "", round(r.w, unit)];
+      if (data.view === "player") row.splice(2, 0, r.age == null ? "" : r.age);
       ["x", "y", "z"].forEach(function (k) { if (a[k]) row.push(round(r[k], a[k].fmt)); });
       row.push(Math.round(r._score * 100));
       lines.push(row);
@@ -1126,6 +1135,16 @@
       state.season = String(first); state.to = String(last);
       if (state.to === state.season) { state.split = false; state.path = false; }
       if (state.min !== "q" && +state.min >= 1000 && state.to === state.season) state.min = "q";
+      syncControls(); load();
+    });
+  });
+  // Min and Max age: one end never passes the other.
+  ["age_min", "age_max"].forEach(function (id) {
+    $(id).addEventListener("change", function () {
+      state[id] = this.value;
+      if (state.age_min && state.age_max && +state.age_min > +state.age_max) {
+        if (id === "age_min") state.age_max = state.age_min; else state.age_min = state.age_max;
+      }
       syncControls(); load();
     });
   });

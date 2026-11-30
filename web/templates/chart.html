@@ -22,6 +22,10 @@
         <label class="field" title="Qualified is per stat. FanGraphs' rate stats need 3.1 plate appearances or 1 inning per team game in a season (MLB's rule); over several seasons, 1,000 PA or 300 IP. Baseball Savant's own stats (Whiff%, Chase%, Sweet-Spot%, xwOBAcon, Sprint, pitchers' xwOBA) need Savant's lower bar: 2.1 PA or 1.25 batters faced per team game. A dot needs the bar of every rate stat on an axis; counts alone use the FanGraphs bar."><span id="c-min-label">Min PA</span><select id="c-min"></select></label>
         <label class="field"><span>Position</span><select id="c-pos"></select></label>
       </div>
+      <div class="pair" id="c-age-filters">
+        <label class="field" title="His age in the season shown (FanGraphs' Age column). Over several seasons combined, his age in the last of them; with Season by season, each dot is that season's age."><span>Min age</span><select id="c-age_min"></select></label>
+        <label class="field"><span>Max age</span><select id="c-age_max"></select></label>
+      </div>
       <div class="pair">
         <label class="field" id="c-team-field" title="Lights up one club's players; every other player stays on the chart, faded. A player counts for each club he played for in the seasons shown (Expos seasons count for the Nationals)."><span>Highlight team</span><select id="c-team"><option value="">None</option>{% for code, name, fid in teams_now %}<option value="{{ code }}" data-fid="{{ fid }}">{{ name }}</option>{% endfor %}</select></label>
         <label class="field"><span>League</span><select id="c-league"><option value="">MLB</option><option>AL</option><option>NL</option><option>AL East</option><option>AL Central</option><option>AL West</option><option>NL East</option><option>NL Central</option><option>NL West</option></select></label>
