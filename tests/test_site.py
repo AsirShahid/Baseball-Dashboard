@@ -1050,3 +1050,14 @@ def test_chart_age_filter_over_a_span(client):
     assert all(r["age"] >= 35 for r in era)
     note = client.get("/api/chart?view=player&kind=bat&x=HR&y=PA&season=1955&to=2024&min=0&age_max=24").get_json()["notes"]
     assert any("ages" not in n and "age 24 and under" in n for n in note)
+
+
+def test_trajectories_reuse_the_season_by_season_data(client):
+    from web import charts
+    split = dict(view="player", kind="bat", x="OPS", y="WAR", season=1955, to=2024, split="season")
+    assert charts.payload_key({**split, "path": "1"}) == charts.payload_key(split)
+    assert charts.payload_key({k: v for k, v in split.items() if k != "split"} | {"path": "1"}) == charts.payload_key(split)
+    a, b = _chart(client, **split), _chart(client, **split, path=1)
+    assert a == b and a
+    # Qualified rows only, each meeting the season's own bar (the rows are built only for them).
+    assert all(r["w"] >= 3.1 * 1 for r in a)

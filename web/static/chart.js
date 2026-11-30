@@ -164,6 +164,8 @@
     var players = state.view === "player";
     $("kind").hidden = !players;
     $("player-filters").hidden = !players; $("age-filters").hidden = !players;
+    $("find").placeholder = players ? "Player name" : "Team name";   // one, for the view on show
+
     $("team-field").hidden = !players;
     $("only-row").hidden = !players;
     $("only").disabled = !state.team;
@@ -214,8 +216,8 @@
     if (!forUrl || state.y !== d[1]) out.set("y", state.y);
     if (state.z) out.set("z", state.z);
     var span = state.to !== state.season;
-    if (span && state.split) out.set("split", "season");
-    if (span && state.path) out.set("path", "1");
+    if (span && (state.split || state.path)) out.set("split", "season");
+    if (span && state.path && forUrl) out.set("path", "1");   // drawn on the season-by-season data: no refetch
     if (state.era) out.set("era", "1");
     if (state.view === "player") {
       if (state.min !== "q") out.set("min", state.min);
@@ -495,25 +497,36 @@
     var visible = zoom ? shown.filter(function (r) { return r._in; }).length : shown.length;
     shown.forEach(function (r) { r._r = players ? (visible > 1500 ? 3 : visible > 300 ? 4.4 : 5.5) : 7; });
 
-    // Trajectories: each one's seasons in order.
+    // Trajectories: each one's seasons in order. With a team highlighted (or shown alone) the lines
+    // are its players' seasons with that team; with a name searched, his whole run. The players
+    // chosen are the ones who stand out most (their best seasons, a long good run counting more),
+    // never the first few in data order.
+    shown.forEach(function (r) { r._path = null; r._end = false; });
+    var trails = [];
     if (data.split && state.path) {
       var groups = {};
-      shown.forEach(function (r) { (groups[r.id] = groups[r.id] || []).push(r); });
-      var ids = Object.keys(groups);
-      var found = function (id) { return groups[id].some(function (r) { return r._found; }); };
-      var chosen = focus ? ids.filter(function (id) { return groups[id].some(function (r) { return r._hit; }); })
-          .sort(function (a, b) { return found(b) - found(a); }).slice(0, 24)
-        : ids.map(function (id) {
-            var g = groups[id], s = 0; g.forEach(function (r) { s += r._score; }); return [id, s / g.length * Math.min(g.length, 6)];
-          }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, players ? 10 : 8).map(function (p) { return p[0]; });
+      var teamOn = players && !!state.team;   // highlighted, or "Only show" (shown is then its seasons)
+      shown.forEach(function (r) {
+        if ((focus || teamOn) && !(r._found || (teamOn && teamHas(r)))) return;
+        (groups[r.id] = groups[r.id] || []).push(r);
+      });
+      var ids = Object.keys(groups).filter(function (id) { return groups[id].length > 1; });
+      var weight = function (id) {
+        var g = groups[id].map(function (r) { return r._score; }).sort(function (a, b) { return b - a; });
+        var top = g.slice(0, 6), total = 0;
+        top.forEach(function (v) { total += v; });
+        return total / top.length * Math.min(g.length, 6) + (groups[id].some(function (r) { return r._found; }) ? 100 : 0);
+      };
+      var cap = state.find.trim() && !teamOn ? 24 : players ? (narrow ? 6 : 10) : 8;
+      var chosen = ids.map(function (id) { return [id, weight(id)]; })
+        .sort(function (a, b) { return b[1] - a[1]; }).slice(0, cap).map(function (p) { return p[0]; });
       chosen.forEach(function (id, i) {
         var g = groups[id].sort(function (a, b) { return a.season - b.season; });
-        if (g.length < 2) return;
         var color = ["#f97316", "#60a5fa", "#3ecf8e", "#e879f9", "#facc15", "#f2555a", "#22d3ee", "#a3e635", "#fb7185", "#c4b5fd"][i % 10];
         make("polyline", { class: "path", points: g.map(function (r) { return r._x + "," + r._y; }).join(" "), stroke: color }, inner);
         g.forEach(function (r) { r._path = color; });
         var last = g[g.length - 1];
-        make("text", { class: "lbl", x: last._x + 7, y: last._y + 4, fill: color }, svg).textContent = shortName(last.name, narrow);
+        last._end = true; trails.push(last);
       });
     }
 
@@ -540,10 +553,11 @@
         make("circle", { cx: r._x, cy: r._y, r: r._r, fill: fill, "fill-opacity": players ? 0.85 : 1 }, group);
       }
     });
-    labels2d(width, height, narrow, players, m, ph, logos);
+    labels2d(width, height, narrow, players, m, ph, logos, trails);
   }
 
-  function labels2d(width, height, narrow, players, m, ph, logos) {
+  function labels2d(width, height, narrow, players, m, ph, logos, trails) {
+    trails = trails || [];
     var want = state.labels === "none" ? 0 : state.labels === "all" ? shown.length
       : state.labels === "more" ? (narrow ? 16 : 36) : (narrow ? 8 : 16);
     if (!players && !logos && state.labels !== "none") want = shown.length;
@@ -552,11 +566,17 @@
     var visible = shown.filter(function (r) { return r._in; });
     // The club's dots in order of how much they stand out on the whole chart (Ruth before a bench
     // player), a searched name first. Data order would name an arbitrary 24 of a club's hundreds.
+    // With trajectories each line is named once, at its last season in its color; its other seasons
+    // get no second label, and other standouts fill in around them.
+    if (trails.length) visible = visible.filter(function (r) { return !r._path || r._end; });
     var ranked = want >= visible.length ? visible : standoutOrder(visible, m, width - m.l - m.r, ph);
-    var hitList = ranked.filter(function (r) { return r._hit; }), hits = hitList.length;
+    var ends = trails.filter(function (r) { return r._in; });
+    var hitList = ranked.filter(function (r) { return r._hit && !r._end; });
     hitList.sort(function (a, b) { return !!b._found - !!a._found; });
-    var order = want >= visible.length ? visible
-      : hitList.concat(ranked.filter(function (r) { return !r._hit; }));
+    hitList = ends.concat(hitList);
+    var hits = hitList.length;
+    var order = want >= visible.length ? ends.concat(visible.filter(function (r) { return !r._end; }))
+      : hitList.concat(ranked.filter(function (r) { return !r._hit && !r._end; }));
     var boxes = [];
     function free(box) {
       if (box.x < m.l - 2 || box.x + box.w > width - 2 || box.y < m.t - 2 || box.y + box.h > m.t + ph + 2) return false;
@@ -578,7 +598,9 @@
         var box = { x: spots[i].x, y: spots[i].y, w: w, h: h };
         if (free(box)) {
           boxes.push(box);
-          make("text", { class: "lbl" + (r._hit ? " hit" : ""), x: box.x + 2, y: box.y + h - 3 }, svg).textContent = text;
+          var node = make("text", { class: "lbl" + (r._hit ? " hit" : ""), x: box.x + 2, y: box.y + h - 3 }, svg);
+          if (r._end) node.style.fill = r._path;
+          node.textContent = text;
           placed++;
           break;
         }
@@ -1179,7 +1201,12 @@
     load();
   });
   $("split").addEventListener("change", function () { state.split = this.checked; if (!this.checked) state.path = false; syncControls(); load(); });
-  $("path").addEventListener("change", function () { state.path = this.checked; if (this.checked) state.split = true; syncControls(); load(); });
+  $("path").addEventListener("change", function () {
+    var had = state.split && data && data.split;
+    state.path = this.checked; if (this.checked) state.split = true;
+    syncControls();
+    if (had) update(); else load();   // lines over the season-by-season dots already loaded
+  });
   $("era").addEventListener("change", function () { state.era = this.checked; load(); });
   ["color", "labels"].forEach(function (id) { $(id).addEventListener("change", function () { state[id] = this.value; update(); }); });
   // ------------------------------------------------------------- find suggestions
@@ -1335,4 +1362,12 @@
   else window.addEventListener("resize", draw);
   try { TEAM_COLORS = JSON.parse(root.dataset.colors || "{}"); } catch (e) { TEAM_COLORS = {}; }
   fillStats(); syncControls(); load();
+  // Camera button: Download PNG, Copy image, Share (static/chartimage.js).
+  if (window.ChartImage) ChartImage.attach({
+    button: $("img"), svg: svg,
+    title: function () { return $("title").textContent; },
+    sub: function () { return $("count").textContent; },
+    name: function () { return location.host.split(".")[0] + " " + $("title").textContent + " " + (data ? data.label : ""); },
+    footer: location.host + " \u00b7 data: FanGraphs, Baseball-Reference (bWAR), Baseball Savant"
+  });
 })();

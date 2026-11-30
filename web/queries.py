@@ -237,8 +237,12 @@ def _role(row_cols, i) -> str:
 
 
 def lines_for(kind: str, lo: int, hi: int, stats: tuple, *, min_mode="q", min_value=0,
-              team="", league="", pos="", rule_stats=None, age=None) -> tuple[list[dict], dict]:
-    """Player rows for a table or chart, filtered. Returns (lines, info)."""
+              team="", league="", pos="", rule_stats=None, age=None, require=None) -> tuple[list[dict], dict]:
+    """Player rows for a table or chart, filtered. Returns (lines, info).
+
+    ``require``: qualifier rules (e.g. {"q"}) a row must meet to be built at all. A chart drops
+    the rest anyway, and building a dict for each of 1,700 player-seasons a year was most of a
+    50-season chart's time (4 s for 1975-2025 season by season)."""
     stats = tuple(dict.fromkeys(stats))
     extra = ("G", "GS") if kind == PIT else ("G",)
     # With AL or NL picked, the table holds only play in that league (db.table).
@@ -251,8 +255,23 @@ def lines_for(kind: str, lo: int, hi: int, stats: tuple, *, min_mode="q", min_va
     rules = {r for r in (rule_of(s, kind) for s in ruled) if r}
     # Where he stands against each qualifier in play ('q' always: it is what "qualified" means on his page).
     standing = {"q": (need, have, ok), **{r: qualifying(kind, t, r) for r in rules - {"q"}}}
+    keep = None
+    if require:
+        keep = np.ones(len(t), dtype=bool)
+        for rule in require:
+            keep &= np.asarray(standing[rule][2] if rule in standing else ok, dtype=bool)
+    # Plain Python rows, NaN as None: indexing numpy arrays one value at a time is slow.
+    names_c = list(t.cols)
+    if len(t) and names_c:
+        grid = np.column_stack([np.asarray(t.cols[c], dtype=float) for c in names_c]).astype(object)
+        grid[np.isnan(grid.astype(float))] = None
+        plain = grid.tolist()
+    else:
+        plain = [[] for _ in range(len(t))]
     lines = []
     for i, r in enumerate(t.ident):
+        if keep is not None and not keep[i]:
+            continue
         p = names.get(r["pid"])
         if p is None:
             continue
@@ -276,9 +295,7 @@ def lines_for(kind: str, lo: int, hi: int, stats: tuple, *, min_mode="q", min_va
                 "qualified": bool(ok[i]), "fails": {},
                 "ok": {rule: bool(o[i]) for rule, (_n, _h, o) in standing.items()},
                 "have_by": {rule: float(h[i]) for rule, (_n, h, _o) in standing.items()}}
-        for s in t.cols:
-            v = t.cols[s][i]
-            line[s] = None if np.isnan(v) else float(v)
+        line.update(zip(names_c, plain[i]))
         for rule in rules:   # rates need him qualified under their rule; counts alone do not
             n_r, h_r, o_r = standing[rule]
             if not o_r[i]:

@@ -137,6 +137,17 @@ def cached_payload(items: tuple) -> dict:
     return chart_payload({k: v for k, v in items if v != ""})
 
 
+def payload_key(args) -> tuple:
+    """The cache key of a chart request. Trajectories draw on the season-by-season data, so path=1
+    is the same request as split=season (turning Trajectories on must not compute it all again)."""
+    keys = ("view", "kind", "x", "y", "z", "season", "to", "split", "era", "min", "team", "league", "pos",
+            "age_min", "age_max")
+    items = {k: args.get(k, "") for k in keys}
+    if args.get("path") == "1":
+        items["split"] = "season"
+    return tuple(items.items())
+
+
 def chart_payload(args) -> dict:
     view = "player" if args.get("view") == "player" else "team"
     kind = "pit" if args.get("kind") == "pit" else "bat"
@@ -240,7 +251,9 @@ def _player_rows(kind, axes, seasons_list, args, era):
         fids = queries.club_fids(kind, lo, hi)   # every club he played for, for the Team highlight
         lines, _info = queries.lines_for(kind, lo, hi, stats, min_mode="n", min_value=0 if lo != hi else 1,
                                          team=args.get("team", ""), league=args.get("league", ""),
-                                         pos=args.get("pos", ""), age=(lo_age, hi_age))
+                                         pos=args.get("pos", ""), age=(lo_age, hi_age),
+                                         require=rules if min_mode == "q" and (not era or split or lo == hi
+                                                                               and len(seasons_list) == 1) else None)
         if era:
             # The pool is every qualified player in his league group that season,
             # whatever the team, league or position filter shows.

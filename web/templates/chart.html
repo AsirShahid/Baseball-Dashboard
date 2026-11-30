@@ -37,7 +37,7 @@
       <label class="check" title="Each value becomes its percentile that season (100 = best) among qualified players, or among all clubs, of the same league group: the AL and NL together, and every other league (Negro Leagues, Federal League, 19th-century leagues) on its own. Filters only hide points; they never change who a value is ranked against. Over a range of seasons, a point is the PA-weighted average (IP for pitchers) of its season percentiles."><input type="checkbox" id="c-era"> Era-adjusted (percentiles)</label>
     </div>
     <div class="card">
-      <label class="field"><span>Find and highlight</span><input type="search" id="c-find" placeholder="Name or team" autocomplete="off"></label>
+      <label class="field"><span>Find and highlight</span><input type="search" id="c-find" placeholder="Team name" autocomplete="off"></label>
       <div class="find-note" id="c-find-note" hidden></div>
       <div class="pair">
         <label class="field"><span>Color</span><select id="c-color"><option value="rank">Percentile</option><option value="team">Team colors</option><option value="plain">Plain</option></select></label>
@@ -57,6 +57,7 @@
         <button type="button" class="btn small" id="c-zin" title="Zoom in" aria-label="Zoom in">+</button>
         <button type="button" class="btn small" id="c-zout" title="Zoom out" aria-label="Zoom out">&minus;</button>
         <button type="button" class="btn small" id="c-zreset" title="Show everything (or double-tap the chart)">Reset</button>
+        <button type="button" class="btn small" id="c-img" title="Save, copy or share this chart as an image" aria-label="Chart image"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg></button>
       </div>
       <svg id="c-svg" role="img" aria-label="Scatter chart"></svg>
       <div class="hint" id="c-hint"></div>
@@ -73,4 +74,4 @@
 <script type="application/json" id="c-presets-data">{{ presets|tojson }}</script>
 <script type="application/json" id="c-state">{{ state|tojson }}</script>
 {% endblock %}
-{% block scripts %}<script src="{{ asset('statpick.js') }}" defer></script><script src="{{ asset('chart.js') }}" defer></script>{% endblock %}
+{% block scripts %}<script src="{{ asset('statpick.js') }}" defer></script><script src="{{ asset('chartimage.js') }}" defer></script><script src="{{ asset('chart.js') }}" defer></script>{% endblock %}
