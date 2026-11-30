@@ -1158,6 +1158,142 @@
   $("path").addEventListener("change", function () { state.path = this.checked; if (this.checked) state.split = true; syncControls(); load(); });
   $("era").addEventListener("change", function () { state.era = this.checked; load(); });
   ["color", "labels"].forEach(function (id) { $(id).addEventListener("change", function () { state[id] = this.value; update(); }); });
+  // ------------------------------------------------------------- find suggestions
+  // A dropdown under Find and highlight: the names on the chart that match what is typed (team
+  // charts add players from /api/chart/find). Picking one fills the box, lights it up and brings
+  // the chart back into view.
+  function suggestBox(input, source, pick) {
+    var field = input.closest(".field"), wrap = document.createElement("div"), box = document.createElement("div");
+    wrap.className = "find-wrap"; box.className = "results find-results"; box.hidden = true;
+    box.id = input.id + "-list"; box.setAttribute("role", "listbox");
+    input.setAttribute("role", "combobox"); input.setAttribute("aria-autocomplete", "list");
+    input.setAttribute("aria-controls", box.id); input.setAttribute("aria-expanded", "false");
+    field.parentNode.insertBefore(wrap, field); wrap.appendChild(field); wrap.appendChild(box);
+    var items = [], active = -1, ticket = 0;
+    function close() { box.hidden = true; box.textContent = ""; items = []; active = -1; input.setAttribute("aria-expanded", "false"); }
+    function render() {
+      box.textContent = "";
+      if (!items.length) { close(); return; }
+      items.forEach(function (item, i) {
+        var row = document.createElement("div"), text = document.createElement("span");
+        var name = document.createElement("b"), sub = document.createElement("small");
+        row.className = "find-opt" + (i === active ? " on" : ""); row.setAttribute("role", "option");
+        if (item.logo) {
+          var img = document.createElement("img");
+          img.src = item.logo; img.alt = ""; img.width = 22; img.height = 22; img.loading = "lazy";
+          row.appendChild(img);
+        }
+        name.textContent = item.label; text.appendChild(name);
+        if (item.sub) { sub.textContent = item.sub; text.appendChild(sub); }
+        row.appendChild(text);
+        row.addEventListener("mousedown", function (event) { event.preventDefault(); });   // keep focus until the click
+        row.addEventListener("click", function () { choose(item); });
+        box.appendChild(row);
+      });
+      // Fit the space above an on-screen keyboard.
+      var room = (window.visualViewport ? window.visualViewport.height : window.innerHeight) - input.getBoundingClientRect().bottom - 12;
+      box.style.maxHeight = Math.max(160, Math.min(340, room)) + "px";
+      box.hidden = false; input.setAttribute("aria-expanded", "true");
+      var on = box.querySelector(".on");
+      if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest" });
+    }
+    function choose(item) { ticket++; close(); input.value = item.value; pick(item); }
+    function refresh() {
+      var text = input.value.trim(), mine = ++ticket;
+      if (!text || document.activeElement !== input) { close(); return; }
+      source(text, function (list) {
+        if (mine !== ticket || document.activeElement !== input) return;
+        items = list.slice(0, 8);
+        if (active >= items.length) active = -1;
+        render();
+      });
+    }
+    input.addEventListener("input", function () { active = -1; refresh(); });
+    input.addEventListener("focus", refresh);
+    input.addEventListener("blur", function () { setTimeout(function () { if (document.activeElement !== input) { ticket++; close(); } }, 150); });
+    input.addEventListener("keydown", function (event) {
+      if (event.key === "Enter") {
+        var only = items.length === 1 ? items[0] : items[active];
+        if (only) { event.preventDefault(); choose(only); return; }
+        close(); input.blur(); return;
+      }
+      if (box.hidden || !items.length) return;
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        active = (active + (event.key === "ArrowDown" ? 1 : -1) + items.length + 1) % (items.length + 1);
+        if (active === items.length) active = -1;
+        render();
+      } else if (event.key === "Escape") {
+        event.preventDefault(); ticket++; close();
+      }
+    });
+    return { refresh: refresh };
+  }
+  // Rank a match: the whole name starts with it, then a word does, then anywhere.
+  function matchTier(name, needle) {
+    var folded = fold(name);
+    return folded.indexOf(needle) === 0 ? 0 : (" " + folded.replace(/[-.'\u2019]/g, " ")).indexOf(" " + needle) !== -1 ? 1 : 2;
+  }
+  function spanText(seasons) {
+    if (!seasons.length) return "";
+    var lo = Math.min.apply(null, seasons), hi = Math.max.apply(null, seasons);
+    return lo === hi ? String(lo) : lo + "\u2013" + hi;
+  }
+  function listClubs(codes) {
+    return codes.slice(0, 3).join(", ") + (codes.length > 3 ? " +" + (codes.length - 3) : "");
+  }
+  // After a pick: the keyboard goes away and, on a phone, the chart (a screen up) comes back into view.
+  function revealHits() {
+    if (!shown.some(function (r) { return r._hit; })) return;
+    setTimeout(function () {
+      var box = plot.getBoundingClientRect(), tall = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+      if (box.bottom < 120 || box.top > tall - 120) plot.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 250);
+  }
+  // What the Find box suggests: names on the chart (grouped, so a player over many seasons is one
+  // line), best match first, then the most playing time.
+  var FID_CODE = {};
+  Object.keys(TEAMS).forEach(function (code) { if (TEAMS[code].fid != null) FID_CODE[TEAMS[code].fid] = code; });
+  function findSource(text, done) {
+    if (!data) { done([]); return; }
+    var needle = fold(text), players = data.view === "player" || state.view === "player", groups = {}, list = [];
+    shown.forEach(function (r) {
+      if (!r.name || fold(r.name).indexOf(needle) === -1) return;
+      var key = players ? "p" + r.id : "t" + r.name, g = groups[key];
+      if (!g) { g = groups[key] = { name: r.name, tier: matchTier(r.name, needle), w: 0, n: 0, teams: [], seasons: [], logo: r.logo || "" }; list.push(g); }
+      g.w += r.w || 0; g.n++;
+      // A traded player's combined line is "- - -": name his clubs from the franchise ids instead.
+      var codes = /^[-\s]+$/.test(r.team || "") ? (r.fids || []).map(function (f) { return FID_CODE[f]; }).filter(Boolean) : [r.team];
+      codes.forEach(function (c) { if (c && g.teams.indexOf(c) === -1) g.teams.push(c); });
+      if (r.season && g.seasons.indexOf(r.season) === -1) g.seasons.push(r.season);
+    });
+    list.sort(function (a, b) { return a.tier - b.tier || b.w - a.w || b.n - a.n || (a.name < b.name ? -1 : 1); });
+    var items = list.slice(0, 8).map(function (g) {
+      return { label: g.name, value: g.name, logo: g.logo, sub: players ? listClubs(g.teams.filter(function (t) { return t && !/^[-\s]+$/.test(t); })) + (data.split || g.seasons.length > 1 ? (g.teams.length ? " \u00b7 " : "") + spanText(g.seasons) : "") : g.teams[0] + (g.seasons.length ? " \u00b7 " + spanText(g.seasons) : "") };
+    });
+    done(items);
+    // Team charts: a player's name lights up his clubs, so offer players too.
+    if (players || needle.length < 3 || items.length >= 8) return;
+    var lo = data.lo, hi = data.hi;
+    fetch("/api/chart/find?q=" + encodeURIComponent(needle) + "&season=" + data.lo + "&to=" + data.hi)
+      .then(function (r) { return r.json(); })
+      .then(function (payload) {
+        if (!data || data.lo !== lo || data.hi !== hi) return;
+        var more = (payload.players || []).filter(function (p) { return p.stints && p.stints.length; }).slice(0, 8 - items.length).map(function (p) {
+          var clubs = [];
+          p.stints.forEach(function (s) { if (clubs.indexOf(s[1]) === -1) clubs.push(s[1]); });
+          return { label: p.name, value: p.name, sub: "Player \u00b7 " + listClubs(clubs) };
+        });
+        if (more.length) done(items.concat(more));
+      }).catch(function () {});
+  }
+  suggestBox($("find"), findSource, function (item) {
+    clearTimeout(findTimer);
+    state.find = item.value;
+    update();
+    $("find").blur();
+    revealHits();
+  });
   var findTimer = null;
   $("find").addEventListener("input", function () {
     var value = this.value;

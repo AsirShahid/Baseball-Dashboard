@@ -477,3 +477,17 @@ sup.cov { color: var(--accent); font-size: 9px; margin-left: 1px; vertical-align
 .pager .btn { height: 30px; font-size: 13px; color: var(--text); }
 .pager .btn.off { opacity: 0.35; cursor: default; }
 .pager-per { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; font-size: 12px; }
+
+/* Find and highlight suggestions (chart.js suggestBox), styled like the header search results */
+.find-wrap { position: relative; }
+.find-results {
+  left: auto; right: 0; top: calc(100% + 4px); width: max(100%, min(320px, calc(100vw - 24px)));
+  overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+}
+.find-opt { display: flex; align-items: center; gap: 10px; padding: 9px 12px; cursor: pointer; }
+.find-opt.on { background: var(--accent-soft); }
+@media (hover: hover) { .find-opt:hover { background: var(--accent-soft); } }
+.find-opt img { flex: none; object-fit: contain; }
+.find-opt span { display: flex; flex-direction: column; min-width: 0; }
+.find-opt b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.find-opt small { margin-left: 0; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
