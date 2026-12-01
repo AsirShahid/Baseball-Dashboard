@@ -1,7 +1,7 @@
 /* Chart image: save, copy or share the chart on show as a PNG, like Plotly's camera button.
  *
  * The same file runs on the baseball and basketball sites. A chart page calls
- *   ChartImage.attach({button, svg, title(), sub(), name(), footer})
+ *   ChartImage.attach({button, svg, title(), sub(), name(), footer (text or a function)})
  * and the button opens a small menu: Download PNG, Copy image and, where the browser can share
  * files (Safari on iPad and iPhone, Chrome on Android), Share..., which offers Save to Photos.
  *
@@ -135,7 +135,7 @@
         subLines.forEach(function (line) { ctx.fillText(line, pad, y - 4); y += 16; });
         ctx.drawImage(img, 0, head, m.width, m.height);
         ctx.font = "11px " + font; ctx.fillStyle = muted;
-        ctx.fillText(o.footer || location.host, pad, H - 9);
+        ctx.fillText((typeof o.footer === "function" ? o.footer() : o.footer) || location.host, pad, H - 9);
         return new Promise(function (resolve, reject) {
           canvas.toBlob(function (blob) { blob ? resolve(blob) : reject(new Error("No image")); }, "image/png");
         });
