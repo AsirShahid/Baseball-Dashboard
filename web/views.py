@@ -161,7 +161,6 @@ def teams():
 
 
 _LADDER = [*range(20, 251, 10), *range(300, 1001, 50), *range(1500, 10001, 500)]
-_CHART_POS = {"C", "1B", "2B", "3B", "SS", "DH", "OF"}
 
 
 def _career_charts(info: dict, main, pkind: str):
@@ -174,16 +173,11 @@ def _career_charts(info: dict, main, pkind: str):
     base = {"view": "player", "season": lo, "find": info["name"]}
     if hi != lo:
         base["to"] = hi
+    # No Position filter: the chart opens on every hitter (or pitcher) and he is highlighted; the
+    # reader can narrow to his position from the chart.
     if pkind == "pit":
         base["kind"] = "pit"
-        who = "pitcher"
-    else:
-        # His main position ("C", "SS/2B" -> SS, "LF" -> OF), as the chart's Position menu names it.
-        pos = (info.get("pos") or "").split("/")[0].split("-")[0]
-        pos = "OF" if pos in ("LF", "CF", "RF") else pos
-        if pos in _CHART_POS:
-            base["pos"] = pos
-        who = charts_who(pos)
+    who = "pitcher" if pkind == "pit" else "hitter"
     # Over his seasons, the multi-season qualified cut; below it he would not be on the chart.
     unit = "IP" if pkind == "pit" else "PA"
     need = queries.need_for(pkind, lo, hi)
@@ -196,10 +190,6 @@ def _career_charts(info: dict, main, pkind: str):
     return {"lo": lo, "hi": hi, "who": who, "unit": unit, "links": links, "url": links[0]["url"],
             "lowered": base.get("min")}
 
-
-def charts_who(pos: str) -> str:
-    return {"C": "catcher", "1B": "first baseman", "2B": "second baseman", "3B": "third baseman",
-            "SS": "shortstop", "OF": "outfielder", "DH": "designated hitter"}.get(pos, "hitter")
 
 
 @bp.route("/player/<int:pid>")

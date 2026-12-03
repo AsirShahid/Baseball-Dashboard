@@ -1076,5 +1076,6 @@ def test_player_page_links_to_career_charts(client):
     html = client.get(f"/player/{JUDGE}").get_data(as_text=True)
     assert 'id="career-charts"' in html and ">Career charts<" in html
     link = re.search(r'href="(/chart\?[^"]*)"[^>]*>Career charts', unescape(html)).group(1)
-    assert "view=player" in link and "season=2024" in link and "find=Aaron" in link and "pos=OF" in link  # fixtures hold 2024 only
+    assert "view=player" in link and "season=2024" in link and "find=Aaron" in link  # fixtures hold 2024 only
+    assert "pos=" not in link
     assert client.get(link).status_code == 200
