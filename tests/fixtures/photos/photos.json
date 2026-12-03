@@ -1,0 +1,10 @@
+{"at": "2026-12-03T00:00:00+00:00", "counts": {"matched": 2, "mlb_missing": 2, "photos": 2},
+ "players": {
+  "18345": {"url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Fixture_player.jpg/250px-Fixture_player.jpg",
+            "page": "https://commons.wikimedia.org/wiki/File:Fixture_player.jpg",
+            "artist": "Keith Allison", "license": "CC BY-SA 2.0",
+            "license_url": "https://creativecommons.org/licenses/by-sa/2.0"},
+  "99999999": {"url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cd/Not_in_the_database.jpg/250px-Not_in_the_database.jpg",
+               "page": "https://commons.wikimedia.org/wiki/File:Not_in_the_database.jpg",
+               "artist": "Unknown author", "license": "Public domain", "license_url": ""}
+ }}

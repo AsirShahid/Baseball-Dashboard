@@ -112,7 +112,7 @@ def create_app(data_root=None) -> Flask:
         favorite_page="/team/{favorite}",
         shortcuts=[("Standings", "/standings"), ("Players", "/players"), ("Charts", "/chart"),
                    ("My team", "/team/{favorite}")],
-        image_paths=["/logos/"], image_hosts=["img.mlbstatic.com"], data_paths=["/api/chart"],
+        image_paths=["/logos/"], image_hosts=["img.mlbstatic.com", "thumb.wikimedia.org", "upload.wikimedia.org"], data_paths=["/api/chart"],
     )
     # The full offline copy. The site is public, so the copy needs OFFLINE_KEY (web/offline.py).
     from . import offline
@@ -123,9 +123,13 @@ def create_app(data_root=None) -> Flask:
                                      ("pipeline", ROOT.parent / "pipeline")],
                          "logos.zip": [("Logos", T.LOGO_DIR)]},
         env=lambda: {"FAVORITE_TEAM": app.config["FAVORITE_TEAM"]},
-        # This season's players' photos, as the player page asks for them (about 15 KB each).
+        # This season's players' photos, as the player page asks for them (about 15 KB each from
+        # MLB; Commons photos, for players MLB has none of, about 30 KB and listed whole).
         photos=lambda: [{"url": headshot("{id}", 96), "each": 15500, "ids": [row["mlbam"] for row in db.rows(
-            "SELECT mlbam FROM players WHERE last = ? AND mlbam IS NOT NULL ORDER BY mlbam", db.latest())]}],
+            "SELECT pid, mlbam FROM players WHERE last = ? AND mlbam IS NOT NULL ORDER BY mlbam", db.latest())
+            if not queries.photos().get(row["pid"])]},
+            {"url": "{id}", "each": 30000, "ids": [row["url"] for pid, row in sorted(queries.photos().items())
+                                                   if (queries.people().get(pid) or {}).get("last") == db.latest()]}],
     )
 
     @app.context_processor

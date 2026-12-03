@@ -201,6 +201,12 @@ a.game:hover { border-color: #3a475d; color: inherit; }
 .profile .biglogo { width: 84px; height: 84px; }
 .profile h1 { font-size: 30px; }
 .profile .line { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--dim); margin-top: 6px; }
+/* Wider than a phone, the facts beside the photo take the room left and wrap inside it, so a
+   player with many clubs (Matt Stairs, 14) keeps his photo beside his name instead of above it.
+   Phones keep the photo above the name, as before. */
+@media (min-width: 861px) { .profile > div { flex: 1 1 240px; min-width: 0; } }
+.profile .credit { display: block; font-size: 11.5px; }
+.profile .credit a { color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 2px; }
 .pbars { display: grid; gap: 7px; }
 .pbar { display: grid; grid-template-columns: 104px 1fr 46px 34px; gap: 10px; align-items: center; font-size: 12.5px; }
 .pbar .track { height: 8px; background: var(--raised); border-radius: 999px; overflow: hidden; }

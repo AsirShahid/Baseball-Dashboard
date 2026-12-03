@@ -10,6 +10,7 @@ Loop:
   recalculations (WAR, park factors, wOBA constants);
 - Baseball-Reference's daily WAR files (bWAR) once a day, downloaded only when
   they changed;
+- once a week: Commons photos for players MLB has no headshot of (pipeline/photos.py);
 - a rebuild whenever a file changed, or when the database is missing or
   older than the code's schema.
 """
@@ -23,7 +24,7 @@ import sqlite3
 import time
 from pathlib import Path
 
-from . import build, bwar, fetch, savant
+from . import build, bwar, fetch, photos, savant
 
 log = logging.getLogger("updater")
 
@@ -86,6 +87,17 @@ def cycle(csv_root: Path, stints_root: Path, output: Path, now: dt.datetime | No
             state["savant_checked"] = today
         except Exception:
             log.exception("Savant download failed; keeping the previous files")
+    # Commons photos for players MLB has no headshot of, once a week (matched against the
+    # database's players, so a new player waits for the next week's check).
+    week = now.strftime("%G-W%V")
+    if state.get("photos_checked") != week:
+        try:
+            if photos.fetch(output / "photos", output / "baseball.sqlite", output / "bwar"):
+                changed["photos"] = ["photos.json"]
+            if not photos.pending(output / "photos"):    # rate-limited: go on next cycle
+                state["photos_checked"] = week
+        except Exception:
+            log.exception("photo check failed; keeping the previous photos")
     need = bool(changed) or db_schema(output) != build.SCHEMA_VERSION
     if need:
         log.info("rebuilding (changed: %s)", {k: len(v) for k, v in changed.items()} or "schema")
@@ -114,6 +126,10 @@ def main(argv=None):
             bwar.fetch(a.output / "bwar")
         except Exception:
             log.exception("bWAR download failed; building without it")
+        try:     # the previous database's players are enough to match the photos
+            photos.fetch(a.output / "photos", a.output / "baseball.sqlite", a.output / "bwar")
+        except Exception:
+            log.exception("photo check failed; building without new photos")
         build.build(a.csv_root, a.stints_root, a.output)
     while True:
         try:

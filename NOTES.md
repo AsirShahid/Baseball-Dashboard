@@ -723,3 +723,48 @@ chart; and click Teams while looking at, say, K% against Contact% and see those 
   links still work. Team charts light each named player's own clubs (one /api/chart/find lookup
   per name, cached). The note under the box names every name that lit nothing.
 - Rollback image: `*-site:pre-multifind-20261203`.
+
+## Commons photos for players MLB has no headshot of (2026-12-03)
+
+- Asked by Asir after Matt Stairs (1992-2011) showed MLB's silhouette. MLB's image server has no
+  headshot for most players who retired before about 2010: asked without its default it answers
+  404 (with it, as the page asks, the silhouette). `pipeline/photos.py` finds a freely licensed
+  photo on Wikimedia Commons for those players; MLB stays first for everyone it has.
+- Matching, by id only: Wikidata items with an image (P18) and an MLBAM (P3541), FanGraphs (P3574,
+  = our pid) or Baseball-Reference id (P1825, joined through the bWAR files' mlb_ID). Left out: a
+  player with two candidate items or an item two players match; a file two items link to; a file
+  whose name lacks his surname (Wikidata's image for Jeff Schneider was "Cal Ripken Jr. in
+  1993.jpg", Red Badgro's "Red Grange 1925.jpg"; 151 of 7,278 files, misspellings and Japanese
+  names among them); an uncropped file whose name joins two people ("Joe Cobb and Ty Cobb.jpeg").
+  Of several files the most nearly 2:3 one is shown (130 items have more than one).
+- First run (2026-12-03): 11,884 players matched, 7,414 of them without an MLB headshot, 7,109
+  photos. Licenses: public domain 5,480 (vintage cards, Bain News Service), CC BY / BY-SA 1,488,
+  CC0 133. Every era: ~430 in the 1890s, ~730 in the 1910s, ~800 in the 1980s.
+- Wikimedia's rules, all learned the hard way: (1) API limits are 10 requests a minute without
+  contact details in the User-Agent and 200 with them (USER_AGENT has the site URL; one request a
+  second, Retry-After honoured; a rate-limited run keeps what came and `pending` makes the next
+  cycle go on). (2) Thumbnails only in the standard widths 120/250/330/500/960 (192 px answers
+  400); hotlinked originals answer 429 for 10 minutes. Every photo is a thumbnail on
+  thumb.wikimedia.org, even for a small original (250 px of a 239 px file is served). (3) The API
+  now adds `utm_` queries to addresses; they are stripped.
+- Caches in `/data/photos`: `mlb.json` (MLB's answer per MLBAM id: a photo asked again after 180
+  days, a 404 after 28, or 7 for a player in the latest season), `commons.json` (file details,
+  60 days), `photos.json` (what the build reads). The updater checks once a week (ISO week in
+  updater-state.json `photos_checked`); with the caches warm a check is one SPARQL query, ~10 s.
+- Build: table `photos(pid, url, page, artist, license, license_url)`; schema 8. New code serves a
+  schema-7 database (no table: MLB headshots as before), so the rebuild after deploy is safe.
+- Page: the Commons photo in the same 88x132 frame, and under the clubs "Photo: <artist> ·
+  <license>" (artist links to the file page, license to its deed; "Wikimedia Commons" when the
+  author is unknown). The offline copy lists this season's Commons photos whole (second photo
+  group); the service worker caches thumb.wikimedia.org and upload.wikimedia.org like MLB's host.
+- Layout fix found while checking: above 860 px the facts block now takes the room beside the
+  photo (`flex: 1 1 240px; min-width: 0`), so a player with many clubs (Stairs, 14) no longer has
+  his photo on a row of its own above his name. Phones keep the photo above the name.
+- Checked: 48 random photos in Chromium (all load; mostly portraits and cards, a few distant
+  action or group shots, no wrong names seen); Stairs, an unknown author, a long credit, a small
+  original, Judge (MLB) and Schneider (wrong file dropped: silhouette) at 1280 and 412 px.
+- Tests: `tests/test_photos.py` (ids, matching, thumbnail widths, the name checks, credits, a fake
+  network end to end with caching and a 429 mid-run), site tests for the page, the credit and a
+  schema-7 database, the offline manifest's photo groups. `pytest tests -q`: 120 passed.
+- Rollback image: `baseball-site:pre-photos-20261203` (its updater rebuilds to schema 7).
+

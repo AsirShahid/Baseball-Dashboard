@@ -27,7 +27,7 @@ TUCKER = 18345   # Kyle Tucker, 2024: 339 PA
 def data_root(tmp_path_factory):
     from pipeline import build
     out = tmp_path_factory.mktemp("data")
-    build.build(FIXTURES, FIXTURES, out, FIXTURES / "bwar", FIXTURES / "savant")
+    build.build(FIXTURES, FIXTURES, out, FIXTURES / "bwar", FIXTURES / "savant", FIXTURES / "photos")
     return out
 
 
@@ -1109,3 +1109,30 @@ def test_chart_find_takes_several_names(client):
     assert state["find"] == ["Aaron Judge", "Juan Soto"] and 'id="c-find-chips"' in html
     one = client.get("/chart?find=Arraez").get_data(as_text=True)   # an old one-name link
     assert '"find": ["Arraez"]' in unescape(one) or '"find":["Arraez"]' in unescape(one)
+
+
+def test_player_photo_comes_from_commons_only_when_mlb_has_none(client, con):
+    # tests/fixtures/photos: Kyle Tucker stands in for a player MLB has no headshot of.
+    assert [tuple(r) for r in con.execute("SELECT pid, license FROM photos")] == [(TUCKER, "CC BY-SA 2.0")]  # 99999999 is not a player
+    html = page(client, f"/player/{TUCKER}")
+    assert 'src="https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Fixture_player.jpg/250px-Fixture_player.jpg"' in html
+    assert "img.mlbstatic.com" not in html
+    credit = re.search(r'<div class="line credit" id="photo-credit"[^>]*>(.*?)</div>', html).group(1)
+    assert '<a href="https://commons.wikimedia.org/wiki/File:Fixture_player.jpg"' in credit and ">Keith Allison</a>" in credit
+    assert '<a href="https://creativecommons.org/licenses/by-sa/2.0" rel="license">CC BY-SA 2.0</a>' in credit
+    judge = page(client, f"/player/{JUDGE}")
+    assert "img.mlbstatic.com/mlb-photos/image/upload/d_people:generic:headshot" in judge and "photo-credit" not in judge
+
+
+def test_a_database_without_photos_still_shows_mlb_headshots(data_root, tmp_path):
+    """New code serving a schema-7 database (before the updater rebuilds it)."""
+    import shutil
+    from web import create_app
+    shutil.copy(data_root / "baseball.sqlite", tmp_path / "baseball.sqlite")
+    c = sqlite3.connect(tmp_path / "baseball.sqlite")
+    c.execute("DROP TABLE photos")
+    c.commit()
+    c.close()
+    old = create_app(tmp_path).test_client()
+    html = page(old, f"/player/{TUCKER}")
+    assert "img.mlbstatic.com" in html and "photo-credit" not in html

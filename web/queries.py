@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 import re
+import sqlite3
 
 import numpy as np
 
@@ -49,6 +50,16 @@ def latest_season() -> int:
 @db.cached
 def people() -> dict:
     return {r["pid"]: r for r in db.rows("SELECT * FROM players")}
+
+
+@db.cached
+def photos() -> dict:
+    """Commons photos of players MLB has no headshot of (pipeline/photos.py), by pid.
+    A database built before schema 8 has no photos table: no photos."""
+    try:
+        return {r["pid"]: r for r in db.rows("SELECT * FROM photos")}
+    except sqlite3.OperationalError:
+        return {}
 
 
 @db.cached
@@ -1050,7 +1061,8 @@ def player_info(pid: int) -> dict | None:
     # Pitchers bat too (pre-DH); call him a pitcher when pitching is most of his value.
     bat_pa, pit_ip = p["pa"] or 0, p["ip"] or 0
     primary = PIT if pit_ip * 4.3 > bat_pa else BAT   # batters faced vs plate appearances
-    return {**p, "has_bat": bool(has.get("bat")) and bat_pa > 0, "has_pit": bool(has.get("pit")) and pit_ip > 0,
+    return {**p, "photo": photos().get(pid),
+            "has_bat": bool(has.get("bat")) and bat_pa > 0, "has_pit": bool(has.get("pit")) and pit_ip > 0,
             "teams": teams_played, "war_seasons": war_by_season, "primary": primary,
             "war_bat": {y: v["bat"] for y, v in war_by_season.items() if "bat" in v},
             "war_pit": {y: v["pit"] for y, v in war_by_season.items() if "pit" in v},

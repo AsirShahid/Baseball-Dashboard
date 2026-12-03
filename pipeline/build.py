@@ -30,11 +30,11 @@ from pathlib import Path
 
 import numpy as np
 
-from . import aggregate, bwar, catalog, savant, teams
+from . import aggregate, bwar, catalog, photos, savant, teams
 from .text import search_key
 
 log = logging.getLogger("build")
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 SOURCES = {
     "bat": "all_batting_stats", "pit": "all_pitching_stats",
     "tbat": "team_batting", "tpit": "team_pitching",
@@ -408,12 +408,14 @@ def _league_rows(con, sv) -> int:
 
 
 def build(csv_root: Path, stints_root: Path, output: Path, bwar_root: Path | None = None,
-          savant_root: Path | None = None) -> dict:
+          savant_root: Path | None = None, photos_root: Path | None = None) -> dict:
     started = time.time()
     # Baseball-Reference WAR files live beside the database (pipeline/bwar.py).
     bw = bwar.BWar(bwar_root if bwar_root is not None else output / "bwar")
     # Baseball Savant season files, also beside the database (pipeline/savant.py).
     sv = savant.Savant(savant_root if savant_root is not None else output / "savant")
+    # Commons photos for players MLB has no headshot of (pipeline/photos.py).
+    pictures = photos.load(photos_root if photos_root is not None else output / "photos")
     output.mkdir(parents=True, exist_ok=True)
     tmp = output / "baseball.sqlite.tmp"
     if tmp.exists():
@@ -433,6 +435,8 @@ def build(csv_root: Path, stints_root: Path, output: Path, bwar_root: Path | Non
         CREATE TABLE team_seasons(season INT, team TEXT, teamid INT, name TEXT, league TEXT,
                                   division TEXT, w INT, l INT, g INT, rs INT, ra INT, lg_name TEXT,
                                   PRIMARY KEY(season, team)) WITHOUT ROWID;
+        CREATE TABLE photos(pid INTEGER PRIMARY KEY, url TEXT, page TEXT, artist TEXT, license TEXT,
+                            license_url TEXT);
         CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
     """)
     roots = {k: (stints_root if k.startswith("s") else csv_root) / d for k, d in SOURCES.items()}
@@ -576,6 +580,9 @@ def build(csv_root: Path, stints_root: Path, output: Path, bwar_root: Path | Non
          max(p["pos"], key=p["pos"].get) if p["pos"] else ("P" if p["ip"] > 0 else None),
          None if p["bwar"] is None else round(p["bwar"], 1))
         for pid, p in people.items() if pid is not None])
+    con.executemany("INSERT INTO photos VALUES (?,?,?,?,?,?)", [
+        (pid, ph["url"], ph["page"], ph["artist"], ph["license"], ph["license_url"])
+        for pid, ph in sorted(pictures.items()) if pid in people])
     # Team seasons (records from the team pitching rows, runs from both sides).
     con.executemany("INSERT INTO team_seasons VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", [
         (season, team, t["teamid"], teams.team_name(team, season), teams.league(team, season),
@@ -601,6 +608,7 @@ def build(csv_root: Path, stints_root: Path, output: Path, bwar_root: Path | Non
     os.chmod(tmp, 0o644)
     os.replace(tmp, output / "baseball.sqlite")
     summary = {"seconds": round(time.time() - started, 1), "players": len(people),
+               "photos": sum(1 for pid in pictures if pid in people),
                "files": sum(len(v) for v in seasons_seen.values()), "latest": latest,
                "size_mb": round((output / "baseball.sqlite").stat().st_size / 1e6, 1)}
     log.info("built %s", summary)
