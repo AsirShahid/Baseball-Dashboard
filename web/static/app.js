@@ -222,7 +222,11 @@
         sub.textContent = item.sub || "";
         link.appendChild(name);
         link.appendChild(sub);
-        link.addEventListener("mousedown", function (event) { event.preventDefault(); choose(item); });
+        // mousedown only keeps the input focused. The choice is made on click and the link's own
+        // navigation is cancelled: on a phone the click that follows a tap used to follow the href
+        // (the player's page) and undo the add on Compare.
+        link.addEventListener("mousedown", function (event) { event.preventDefault(); });
+        link.addEventListener("click", function (event) { event.preventDefault(); choose(item); });
         box.appendChild(link);
       });
       items = list;
