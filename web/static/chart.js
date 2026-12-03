@@ -1383,6 +1383,6 @@
     title: function () { return $("title").textContent; },
     sub: function () { return $("count").textContent; },
     name: function () { return location.host.split(".")[0] + " " + $("title").textContent + " " + (data ? data.label : ""); },
-    footer: location.host + " \u00b7 data: FanGraphs, Baseball-Reference (bWAR), Baseball Savant"
+    footer: "Data: FanGraphs, Baseball-Reference (bWAR), Baseball Savant"
   });
 })();

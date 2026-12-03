@@ -103,7 +103,7 @@
     return lines;
   }
 
-  // The PNG: the chart's title and count line above the chart, the site and source below.
+  // The PNG: the chart's title and count line above the chart, the source below.
   function render(o) {
     return markup(o.svg).then(function (m) {
       var url = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(m.text);
@@ -120,7 +120,10 @@
         var titleLines = wrap(probe, o.title(), m.width - 2 * pad);
         probe.font = "12px " + font;
         var subLines = wrap(probe, o.sub(), m.width - 2 * pad);
-        var head = pad + titleLines.length * 22 + subLines.length * 16 + 8, foot = 26;
+        // The source line wraps like the title (a long one was cut off at the image's edge).
+        probe.font = "11px " + font;
+        var footLines = wrap(probe, (typeof o.footer === "function" ? o.footer() : o.footer) || "", m.width - 2 * pad);
+        var head = pad + titleLines.length * 22 + subLines.length * 16 + 8, foot = footLines.length ? 12 + footLines.length * 14 : 10;
         var W = m.width, H = head + m.height + foot;
         while (W * H * scale * scale > 16e6 && scale > 1) scale -= 0.5;
         var canvas = document.createElement("canvas");
@@ -135,7 +138,7 @@
         subLines.forEach(function (line) { ctx.fillText(line, pad, y - 4); y += 16; });
         ctx.drawImage(img, 0, head, m.width, m.height);
         ctx.font = "11px " + font; ctx.fillStyle = muted;
-        ctx.fillText((typeof o.footer === "function" ? o.footer() : o.footer) || location.host, pad, H - 9);
+        footLines.forEach(function (line, i) { ctx.fillText(line, pad, head + m.height + 16 + i * 14); });
         return new Promise(function (resolve, reject) {
           canvas.toBlob(function (blob) { blob ? resolve(blob) : reject(new Error("No image")); }, "image/png");
         });
