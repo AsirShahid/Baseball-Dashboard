@@ -32,7 +32,7 @@
     logos: init.logos !== "0", mean: init.mean !== "0", min: init.min || "q",
     team: init.team || "", league: init.league || "", pos: init.pos || "",
     age_min: init.age_min || "", age_max: init.age_max || "",
-    find: init.find || "", labels: init.labels || "standouts", only: init.only === "1" && !!init.team
+    find: "", picks: [].concat(init.find || []).map(function (v) { return String(v).trim(); }).filter(Boolean), labels: init.labels || "standouts", only: init.only === "1" && !!init.team
   };
   var data = null, shown = [], pinned = null, hovered = null, loads = 0;
   // The Team menu's clubs: code -> {name, franchise id} (a player's rows carry franchise ids, fids).
@@ -41,7 +41,7 @@
     if (o.value) TEAMS[o.value] = { name: o.textContent, fid: o.dataset.fid ? +o.dataset.fid : null };
   });
   // Team charts: players whose name matches Find, and the clubs they played for.
-  var finder = { key: "", players: null }, finds = 0, findFetch = null;
+  var clubCache = {}, typedFetch = null;   // a name -> the clubs he played for, from /api/chart/find
   var rot = { yaw: -0.6, pitch: 0.35, zoom: 1 };
   // Zoom: a 2D window in data units ({x: [lo, hi], y: [lo, hi]}) or null for
   // everything; geo is the last 2D geometry, for turning screen points into data.
@@ -223,6 +223,7 @@
       label.title = state.z ? "2D charts only (clear Depth to use it)" : label.dataset.title;
     });
     $("find").value = state.find; $("labels").value = state.labels; $("color").value = state.color;
+    renderChips();
     $("mean").checked = state.mean; $("trend").checked = state.trend; $("logos").checked = state.logos;
   }
   function params(forUrl) {
@@ -254,7 +255,7 @@
       if (!state.mean) out.set("mean", "0");
       if (!state.logos) out.set("logos", "0");
       if (state.labels !== "standouts") out.set("labels", state.labels);
-      if (state.find) out.set("find", state.find);
+      findList().forEach(function (name) { out.append("find", name); });
     }
     return out.toString();
   }
@@ -330,27 +331,30 @@
       if (az) percentile(shown, "z", az.better);
     }
     shown.forEach(function (r) { r._score = az ? (r._px + r._py + r._pz) / 3 : (r._px + r._py) / 2; });
-    var needle = fold(state.find.trim());
-    // A team and a name both: either one lights a dot (the club's players, plus whoever matches the
-    // name on any club). ("Only show" has already removed everyone else, so the club needs no highlight there.)
+    var terms = findTerms();
+    // A team and names: any of them lights a dot (the club's players, plus whoever matches a name
+    // on any club). ("Only show" has already removed everyone else, so the club needs no highlight there.)
     var lit = teamOn && !state.only;
-    var focus = !!needle || lit;
+    var focus = terms.length > 0 || lit;
     svg.classList.toggle("team-on", lit);
+    var match = terms.map(function (t) { return matcher(t, function (r) { return r.name + " " + r.team + (r.season ? " " + r.season : ""); }); });
     shown.forEach(function (r) {
-      r._found = !!needle && fold(r.name + " " + r.team + (r.season ? " " + r.season : "")).indexOf(needle) !== -1;
+      r._found = match.some(function (f) { return f(r); });
       r._hit = r._found || (lit && teamHas(r));
     });
-    // A team chart and a player's name: no club is called that, so light up his clubs.
-    var via = null;
-    if (!players && needle && !shown.some(function (r) { return r._hit; })) {
-      via = playerClubs(needle);
-      if (via) shown.forEach(function (r) {
-        r._hit = r.season ? !!via.seasons[r.season + ":" + r.team] : !!via.franchises[r.id];
+    // A team chart and a player's name: no club is called that, so light up his clubs (each name's own).
+    var via = [];
+    if (!players) terms.forEach(function (t, i) {
+      if (shown.some(match[i])) return;
+      var clubs = playerClubs(t.folded, t.typed);
+      via.push({ term: t, clubs: clubs });
+      if (clubs) shown.forEach(function (r) {
+        if (r.season ? clubs.seasons[r.season + ":" + r.team] : clubs.franchises[r.id]) r._hit = true;
       });
-    }
+    });
     if (az) draw3d(width, height, narrow); else draw2d(width, height, narrow, players, focus);
     drawBoard(players);
-    findNote(players, via);
+    findNote(players, terms, match, via);
     teamNote(players);
     var zoomed = az ? rot.zoom !== 1 : !!zoom;
     $("zreset").classList.toggle("on", zoomed);
@@ -385,68 +389,125 @@
   }
 
   // ------------------------------------------------------------- find
-  // Team charts: the clubs of the players whose name matches, from /api/chart/find.
-  function playerClubs(needle) {
+  // ------------------------------------------------------------- several names
+  // Find and highlight keeps a list: each pick (or Enter) becomes a chip with an x, and the box
+  // clears for the next name. What is typed but not picked yet lights up too, as before.
+  // Links repeat the parameter (find=Aaron Judge&find=Juan Soto); an old find=Arraez still works.
+  function findTerms() {
+    var out = state.picks.map(function (s) { return { text: s, folded: fold(s), typed: false }; });
+    var typed = state.find.trim();
+    if (typed && !out.some(function (t) { return t.folded === fold(typed); })) out.push({ text: typed, folded: fold(typed), typed: true });
+    return out.filter(function (t) { return t.folded; });
+  }
+  function findList() { return findTerms().map(function (t) { return t.text; }); }
+  // A picked name lights exactly that name when someone on the chart has it ("Ken Griffey" is not
+  // "Ken Griffey Jr."); typed text, or a name nobody has, matches anywhere, as Find always did.
+  function matcher(term, text) {
+    shown.forEach(function (r) {
+      if (r._fn === undefined) r._fn = fold(r.name || "");
+      if (r._ft === undefined) r._ft = fold(text(r));
+    });
+    var exact = !term.typed && shown.some(function (r) { return r._fn === term.folded; });
+    return exact ? function (r) { return r._fn === term.folded; } : function (r) { return r._ft.indexOf(term.folded) !== -1; };
+  }
+  function joinNames(list) {
+    return list.length < 2 ? list.join("") : list.slice(0, -1).join(", ") + " or " + list[list.length - 1];
+  }
+  function addPick(text) {
+    text = String(text || "").trim();
+    clearTimeout(findTimer);
+    if (text && !state.picks.some(function (s) { return fold(s) === fold(text); })) state.picks.push(text);
+    state.find = ""; $("find").value = "";
+    renderChips(); update();
+  }
+  function dropPick(name) {
+    state.picks = state.picks.filter(function (s) { return s !== name; });
+    renderChips(); update();
+  }
+  function renderChips() {
+    var box = $("find-chips");
+    box.textContent = "";
+    state.picks.forEach(function (name) {
+      var chip = document.createElement("span"), text = document.createElement("span"), x = document.createElement("button");
+      chip.className = "fchip"; text.textContent = name;
+      x.type = "button"; x.textContent = "\u00d7"; x.title = "Remove"; x.setAttribute("aria-label", "Remove " + name);
+      x.addEventListener("click", function () { dropPick(name); });
+      chip.appendChild(text); chip.appendChild(x); box.appendChild(chip);
+    });
+    if (state.picks.length > 1) {
+      var all = document.createElement("button");
+      all.type = "button"; all.className = "fchip-clear"; all.textContent = "Clear all";
+      all.addEventListener("click", function () { state.picks = []; renderChips(); update(); });
+      box.appendChild(all);
+    }
+    box.hidden = !state.picks.length;
+    $("find").placeholder = state.picks.length ? "Add another name" : state.view === "player" ? "Player name" : "Team name";
+  }
+
+  // ------------------------------------------------------------- find
+  // Team charts: the clubs of the players whose name matches, from /api/chart/find (one lookup per
+  // name; what is being typed waits for a pause).
+  function playerClubs(needle, typed) {
     var key = needle + "|" + data.lo + "|" + data.hi;
-    if (finder.key !== key) {
-      finder = { key: key, players: null };
-      if (needle.length >= 3) {
-        var ticket = ++finds;
-        clearTimeout(findFetch);
-        findFetch = setTimeout(function () {
-          fetch("/api/chart/find?q=" + encodeURIComponent(needle) + "&season=" + data.lo + "&to=" + data.hi)
-            .then(function (r) { return r.json(); })
-            .then(function (payload) {
-              if (ticket !== finds || finder.key !== key) return;
-              finder.players = payload.players || [];
-              schedule();
-            }).catch(function () { if (ticket === finds) { finder.players = []; schedule(); } });
-        }, 120);
-      }
+    if (!(key in clubCache)) {
+      if (needle.length < 3) return null;
+      var go = function () {
+        if (key in clubCache) return;
+        clubCache[key] = null;
+        fetch("/api/chart/find?q=" + encodeURIComponent(needle) + "&season=" + data.lo + "&to=" + data.hi)
+          .then(function (r) { return r.json(); })
+          .then(function (payload) { clubCache[key] = payload.players || []; schedule(); })
+          .catch(function () { clubCache[key] = []; schedule(); });
+      };
+      if (typed) { clearTimeout(typedFetch); typedFetch = setTimeout(go, 120); } else go();
       return null;
     }
-    if (!finder.players) return null;
-    var played = finder.players.filter(function (p) { return p.stints.length; });
-    if (!played.length) return { players: [], also: [], others: finder.players, seasons: {}, franchises: {} };
+    var found = clubCache[key];
+    if (!found) return null;
+    var played = found.filter(function (p) { return p.stints.length; });
+    if (!played.length) return { players: [], also: [], others: found, seasons: {}, franchises: {} };
     // The best-known match only: "Soto" lighting three players' clubs would light half the league.
     var use = played.slice(0, 1), seasons = {}, franchises = {};
     use.forEach(function (p) { p.stints.forEach(function (s) { seasons[s[0] + ":" + s[1]] = true; franchises[s[2]] = true; }); });
     return { players: use, also: played.slice(1, 4), others: [], seasons: seasons, franchises: franchises };
   }
-  // One line under the Find box, so a search that lights nothing up says why
+  // One line under the Find box, so a name that lights nothing up says why
   // (on a phone the chart is a screen above the box).
-  function findNote(players, via) {
-    var note = $("find-note"), typed = state.find.trim();
+  function findNote(players, terms, match, via) {
+    var note = $("find-note"), parts = [], showPlayers = false;
     note.textContent = "";
-    if (!typed) { note.hidden = true; return; }
-    // Players: what the name found (a highlighted club lights dots of its own). Team charts: what lit up.
+    if (!terms.length) { note.hidden = true; return; }
+    // Players: what the names found (a highlighted club lights dots of its own). Team charts: what lit up.
     var hits = shown.filter(function (r) { return players ? r._found : r._hit; });
-    var say = function (text) { note.appendChild(document.createTextNode(text)); };
-    if (!players && via) {
-      if (via.players.length) {
-        say(via.players.map(function (p) {
-          var clubs = [];
-          p.stints.forEach(function (s) { if (clubs.indexOf(s[1]) === -1) clubs.push(s[1]); });
-          return p.name + ": " + clubs.join(", ");
-        }).join("; ") + "." + (via.also.length ? " Also " + via.also.map(function (p) { return p.name; }).join(", ") +
-          ": type more of the name." : ""));
-        var button = document.createElement("button");
-        button.type = "button"; button.textContent = "Show players";
-        button.addEventListener("click", function () { switchView("player", true); });
-        note.appendChild(button);
-      } else if (via.others.length) {
-        say(via.others[0].name + " did not play in " + data.label + ".");
-      } else {
-        say("No team or player matches \u201c" + typed + "\u201d.");
-      }
-    } else if (!players && !hits.length) {
-      say(fold(typed).length < 3 ? "Type at least 3 letters to find a player\u2019s team." : "Looking for a player\u2026");
-    } else if (players && !hits.length) {
-      say("No one on this chart matches \u201c" + typed + "\u201d. The minimum or a filter may leave him out.");
-    } else if (!data.axes.z && !hits.some(function (r) { return r._in !== false; })) {
-      say("Outside the zoomed area: tap Reset to see " + (hits.length === 1 ? "it" : "them") + ".");
+    if (players) {
+      var none = terms.filter(function (t, i) { return !shown.some(match[i]); }).map(function (t) { return "\u201c" + t.text + "\u201d"; });
+      if (none.length) parts.push("No one on this chart matches " + joinNames(none) + ". The minimum or a filter may leave " + (none.length === 1 ? "him" : "them") + " out.");
     } else {
-      note.hidden = true; return;
+      via.forEach(function (v) {
+        var t = v.term, c = v.clubs;
+        if (!c) parts.push(t.folded.length < 3 ? "Type at least 3 letters to find a player\u2019s team." : "Looking for \u201c" + t.text + "\u201d\u2026");
+        else if (c.players.length) {
+          showPlayers = true;
+          parts.push(c.players.map(function (p) {
+            var clubs = [];
+            p.stints.forEach(function (s) { if (clubs.indexOf(s[1]) === -1) clubs.push(s[1]); });
+            return p.name + ": " + clubs.join(", ");
+          }).join("; ") + "." + (t.typed && c.also.length ? " Also " + c.also.map(function (p) { return p.name; }).join(", ") +
+            ": type more of the name." : ""));
+        } else if (c.others.length) parts.push(c.others[0].name + " did not play in " + data.label + ".");
+        else parts.push("No team or player matches \u201c" + t.text + "\u201d.");
+      });
+    }
+    if (hits.length && !data.axes.z && !hits.some(function (r) { return r._in !== false; })) {
+      parts.push("Outside the zoomed area: tap Reset to see " + (hits.length === 1 ? "it" : "them") + ".");
+    }
+    if (!parts.length) { note.hidden = true; return; }
+    note.appendChild(document.createTextNode(parts.join(" ")));
+    if (showPlayers) {
+      var button = document.createElement("button");
+      button.type = "button"; button.textContent = "Show players";
+      button.addEventListener("click", function () { switchView("player", true); });
+      note.appendChild(button);
     }
     note.hidden = false;
   }
@@ -537,7 +598,7 @@
         top.forEach(function (v) { total += v; });
         return total / top.length * Math.min(g.length, 6) + (groups[id].some(function (r) { return r._found; }) ? 100 : 0);
       };
-      var cap = state.find.trim() && !teamOn ? 24 : players ? (narrow ? 6 : 10) : 8;
+      var cap = focus && !teamOn ? 24 : players ? (narrow ? 6 : 10) : 8;
       var chosen = ids.map(function (id) { return [id, weight(id)]; })
         .sort(function (a, b) { return b[1] - a[1]; }).slice(0, cap).map(function (p) { return p[0]; });
       chosen.forEach(function (id, i) {
@@ -1143,7 +1204,7 @@
       axes = axes.map(function (s) { return at(s) > 0 && s.slice(0, at(s)) === kind ? s.slice(at(s) + 1) : ""; });
     }
     state.view = v;
-    if (!keepFind) state.find = "";
+    if (!keepFind) { state.find = ""; state.picks = []; }
     indexColumns();
     var ok = axes[0] && axes[1] && COLS[axes[0]] && COLS[axes[1]];
     state.x = ok ? axes[0] : DEFAULTS[key()][0];
@@ -1249,7 +1310,7 @@
   // A dropdown under Find and highlight: the names on the chart that match what is typed (team
   // charts add players from /api/chart/find). Picking one fills the box, lights it up and brings
   // the chart back into view.
-  function suggestBox(input, source, pick) {
+  function suggestBox(input, source, pick, enter) {
     var field = input.closest(".field"), wrap = document.createElement("div"), box = document.createElement("div");
     wrap.className = "find-wrap"; box.className = "results find-results"; box.hidden = true;
     box.id = input.id + "-list"; box.setAttribute("role", "listbox");
@@ -1302,6 +1363,7 @@
       if (event.key === "Enter") {
         var only = items.length === 1 ? items[0] : items[active];
         if (only) { event.preventDefault(); choose(only); return; }
+        if (enter && input.value.trim()) { event.preventDefault(); ticket++; close(); enter(input.value.trim()); return; }
         close(); input.blur(); return;
       }
       if (box.hidden || !items.length) return;
@@ -1354,6 +1416,8 @@
       codes.forEach(function (c) { if (c && g.teams.indexOf(c) === -1) g.teams.push(c); });
       if (r.season && g.seasons.indexOf(r.season) === -1) g.seasons.push(r.season);
     });
+    var picked = state.picks.map(fold);
+    list = list.filter(function (g) { return picked.indexOf(fold(g.name)) === -1; });
     list.sort(function (a, b) { return a.tier - b.tier || b.w - a.w || b.n - a.n || (a.name < b.name ? -1 : 1); });
     var items = list.slice(0, 8).map(function (g) {
       return { label: g.name, value: g.name, logo: g.logo, sub: players ? listClubs(g.teams.filter(function (t) { return t && !/^[-\s]+$/.test(t); })) + (data.split || g.seasons.length > 1 ? (g.teams.length ? " \u00b7 " : "") + spanText(g.seasons) : "") : g.teams[0] + (g.seasons.length ? " \u00b7 " + spanText(g.seasons) : "") };
@@ -1366,7 +1430,7 @@
       .then(function (r) { return r.json(); })
       .then(function (payload) {
         if (!data || data.lo !== lo || data.hi !== hi) return;
-        var more = (payload.players || []).filter(function (p) { return p.stints && p.stints.length; }).slice(0, 8 - items.length).map(function (p) {
+        var more = (payload.players || []).filter(function (p) { return p.stints && p.stints.length && picked.indexOf(fold(p.name)) === -1; }).slice(0, 8 - items.length).map(function (p) {
           var clubs = [];
           p.stints.forEach(function (s) { if (clubs.indexOf(s[1]) === -1) clubs.push(s[1]); });
           return { label: p.name, value: p.name, sub: "Player \u00b7 " + listClubs(clubs) };
@@ -1374,12 +1438,15 @@
         if (more.length) done(items.concat(more));
       }).catch(function () {});
   }
+  // A pick joins the list. On a touch screen the keyboard goes so the chart shows; with a mouse the
+  // box keeps focus for the next name.
   suggestBox($("find"), findSource, function (item) {
-    clearTimeout(findTimer);
-    state.find = item.value;
-    update();
-    $("find").blur();
+    addPick(item.value);
+    if (!(window.matchMedia && window.matchMedia("(pointer: fine)").matches)) $("find").blur();
     revealHits();
+  }, addPick);
+  $("find").addEventListener("keydown", function (event) {
+    if (event.key === "Backspace" && !this.value && state.picks.length) dropPick(state.picks[state.picks.length - 1]);
   });
   var findTimer = null;
   $("find").addEventListener("input", function () {

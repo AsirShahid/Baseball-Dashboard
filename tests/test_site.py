@@ -1098,3 +1098,14 @@ def test_season_pickers_offer_eras_and_all_time(client):
     assert re.search(r'<a class="on" href="/players\?season=1994&to=2005"[^>]*>Steroid', span)
     chart = client.get("/chart").get_data(as_text=True)
     assert 'id="c-quick"' in chart and 'id="c-eras"' in chart and 'data-lo="1994" data-hi="2005"' in chart
+
+
+# ---------- several names in Find (2026-12-03) ----------
+
+def test_chart_find_takes_several_names(client):
+    import json
+    html = client.get("/chart?view=player&find=Aaron+Judge&find=Juan+Soto&find=").get_data(as_text=True)
+    state = json.loads(unescape(re.search(r'<script type="application/json" id="c-state">(.*?)</script>', html, re.S).group(1)))
+    assert state["find"] == ["Aaron Judge", "Juan Soto"] and 'id="c-find-chips"' in html
+    one = client.get("/chart?find=Arraez").get_data(as_text=True)   # an old one-name link
+    assert '"find": ["Arraez"]' in unescape(one) or '"find":["Arraez"]' in unescape(one)

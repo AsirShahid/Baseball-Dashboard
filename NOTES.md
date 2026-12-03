@@ -711,3 +711,15 @@ chart; and click Teams while looking at, say, K% against Contact% and see those 
   Post-steroid 2006-14, Statcast 2015-now. Conventional boundaries, not an official MLB list;
   Statcast split off because Savant's data starts in 2015. The era matching the seasons is lit.
 - Rollback image: `baseball-site:pre-eras-20261203`.
+
+## Find and highlight takes several names (2026-12-03)
+
+- Picking a suggestion (or Enter) adds the name as a chip with an x and clears the box; Backspace in
+  the empty box drops the last chip, "Clear all" shows from two chips. Text typed but not picked
+  still lights up as before. Suggestions skip names already picked.
+- A picked name matches exactly when someone on the chart has it (Ken Griffey is not Ken Griffey
+  Jr.); typed text, or a name nobody has, matches anywhere in the name, as before.
+- Links repeat the parameter (`find=A&find=B`); one-name links and the player pages' Career charts
+  links still work. Team charts light each named player's own clubs (one /api/chart/find lookup
+  per name, cached). The note under the box names every name that lit nothing.
+- Rollback image: `*-site:pre-multifind-20261203`.

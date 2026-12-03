@@ -488,6 +488,14 @@ sup.cov { color: var(--accent); font-size: 9px; margin-left: 1px; vertical-align
 
 /* Find and highlight suggestions (chart.js suggestBox), styled like the header search results */
 .find-wrap { position: relative; }
+.find-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 6px; }
+.find-chips[hidden] { display: none; }
+.fchip { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; padding: 2px 2px 2px 10px; border-radius: 999px; border: 1px solid var(--accent); background: var(--accent-soft); color: var(--text); font-size: 12.5px; }
+.fchip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fchip button { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border: 0; border-radius: 999px; background: none; color: var(--dim); font-size: 17px; line-height: 1; cursor: pointer; }
+.fchip button:hover { color: var(--text); background: rgba(255, 255, 255, 0.08); }
+.fchip-clear { padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--dim); font-size: 12px; cursor: pointer; }
+.fchip-clear:hover { color: var(--text); }
 .find-results {
   left: auto; right: 0; top: calc(100% + 4px); width: max(100%, min(320px, calc(100vw - 24px)));
   overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;

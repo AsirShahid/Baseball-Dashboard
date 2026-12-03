@@ -91,7 +91,7 @@ def chart_state(args) -> dict:
             "path": args.get("path", ""), "era": args.get("era", ""), "trend": args.get("trend", ""),
             "rank": args.get("rank", ""), "logos": args.get("logos", "1" if view == "team" else ""),
             "mean": args.get("mean", "1"), "min": args.get("min", "q"), "team": args.get("team", ""),
-            "league": args.get("league", ""), "pos": args.get("pos", ""), "find": args.get("find", ""),
+            "league": args.get("league", ""), "pos": args.get("pos", ""), "find": [v.strip() for v in args.getlist("find") if v.strip()],
             "age_min": args.get("age_min", ""), "age_max": args.get("age_max", ""),
             "only": args.get("only", ""),
             "labels": args.get("labels", "standouts")}
