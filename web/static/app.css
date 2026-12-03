@@ -274,8 +274,9 @@ a.game:hover { border-color: #3a475d; color: inherit; }
 .tip b { display: block; margin-bottom: 3px; }
 .tip span { display: flex; justify-content: space-between; gap: 14px; color: var(--dim); }
 .presets { display: flex; flex-wrap: wrap; gap: 6px; }
-.presets button { padding: 4px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--dim); cursor: pointer; font-size: 12px; }
-.presets button:hover { border-color: var(--accent); color: var(--text); }
+.presets button, .presets a { padding: 4px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--dim); cursor: pointer; font-size: 12px; }
+.presets a { text-decoration: none; }
+.presets button:hover, .presets a:hover { border-color: var(--accent); color: var(--text); }
 .btn { display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--dim); cursor: pointer; font-weight: 500; }
 .btn:hover { color: var(--text); border-color: #3a475d; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #111; font-weight: 650; }

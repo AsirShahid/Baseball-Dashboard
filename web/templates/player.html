@@ -60,7 +60,10 @@
     {% endif %}
     <div class="line">{% for t in p.teams %}<span>{{ m.team(t.team, t.b, size=16) }} <span class="muted">{{ t.a }}{% if t.b != t.a %}&ndash;{{ t.b % 100 if t.b // 100 == t.a // 100 else t.b }}{% endif %}</span></span>{% endfor %}</div>
   </div>
-  <a class="btn" style="margin-left:auto" href="{{ url_for('site.compare', p=p.pid, kind=p.primary) }}">Compare</a>
+  <span style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
+    {% if career %}<a class="btn" href="{{ career.url }}" title="{{ p.name }} against every qualified {{ career.who }}, {{ career.lo }}{% if career.hi != career.lo %}&ndash;{{ career.hi }}{% endif %}, with {{ p.name }} highlighted">Career charts</a>{% endif %}
+    <a class="btn" href="{{ url_for('site.compare', p=p.pid, kind=p.primary) }}">Compare</a>
+  </span>
 </div>
 
 {% if pct and pct.groups %}
@@ -93,6 +96,14 @@
   <div class="legend"><b style="margin-right:6px" title="FanGraphs WAR">fWAR by season</b>{% if p.war_bat %}<span><i style="background:#f97316"></i>Hitting</span>{% endif %}{% if p.war_pit %}<span><i style="background:#60a5fa"></i>Pitching</span>{% endif %}</div>
   {% set yrs = p.war_seasons.keys()|list|sort %}
   <div class="scrollx">{{ svg.season_bars(range(yrs[0], yrs[-1] + 1)|list, [('Hitting', '#f97316', dict(p.war_bat)), ('Pitching', '#60a5fa', dict(p.war_pit))]) }}</div>
+</section>
+{% endif %}
+
+{% if career %}
+<section class="section card" id="career-charts">
+  <div class="section-head"><h2>Career charts</h2></div>
+  <p class="sub" style="margin-top:0">{{ p.name }} against every other qualified {{ career.who }} over his seasons, {{ career.lo }}{% if career.hi != career.lo %}&ndash;{{ career.hi }}{% endif %}, with him highlighted.{% if career.lowered %} His career is under the qualified cut, so the minimum is {{ '{:,}'.format(career.lowered) }} {{ career.unit }}.{% endif %}</p>
+  <div class="presets">{% for l in career.links %}<a href="{{ l.url }}">{{ l.title }}</a>{% endfor %}</div>
 </section>
 {% endif %}
 

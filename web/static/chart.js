@@ -110,6 +110,19 @@
     });
   }
   function key() { return state.view === "team" ? "team" : state.kind; }
+  // "107 catchers", not "107 hitters", when the Position filter is on: the chart title line (and the
+  // saved image's subtitle) must say who is on the chart.
+  var POS_WORDS = {
+    C: ["catchers", "catcher"], "1B": ["first basemen", "first baseman"], "2B": ["second basemen", "second baseman"],
+    "3B": ["third basemen", "third baseman"], SS: ["shortstops", "shortstop"], OF: ["outfielders", "outfielder"],
+    DH: ["designated hitters", "designated hitter"], SP: ["starting pitchers", "starting pitcher"],
+    RP: ["relief pitchers", "relief pitcher"]
+  };
+  function whoLabel(kind, pos, single) {
+    var w = POS_WORDS[pos || ""];
+    if (w) return w[single ? 1 : 0];
+    return kind === "pit" ? (single ? "pitcher" : "pitchers") : (single ? "hitter" : "hitters");
+  }
   function menu() {
     if (state.view === "player") return MENUS[state.kind].map(function (g) { return [g[0], g[1], ""]; });
     var out = [];
@@ -289,8 +302,8 @@
     svg.setAttribute("width", width); svg.setAttribute("height", height);
     svg.textContent = "";
     $("title").textContent = ay.label + " against " + ax.label + (az ? " and " + az.label : "") + (data.era ? " (season percentiles)" : "");
-    var who = players ? (data.kind === "pit" ? "pitchers" : "hitters") : "teams";
-    $("count").textContent = shown.length.toLocaleString() + " " + (data.split ? (players ? "player" : "team") + "-seasons" : who) +
+    var who = players ? whoLabel(data.kind, data.pos, false) : "teams";
+    $("count").textContent = shown.length.toLocaleString() + " " + (data.split ? (players ? whoLabel(data.kind, data.pos, true) : "team") + "-seasons" : who) +
       " \u00b7 " + data.label + (data.need ? " \u00b7 " + data.need : "") + (data.notes.length ? " \u00b7 " + data.notes.join(" ") : "");
     if (!shown.length) {
       drawMessage(players ? "No players match. Lower the minimum or widen the filters." : "No teams match.");
@@ -353,8 +366,8 @@
   function teamNote(players) {
     var note = $("team-note");
     if (!players || !state.team || !data) { note.hidden = true; return; }
-    var rows = data.rows.filter(teamHas).length, who = data.kind === "pit" ? "pitchers" : "hitters";
-    var unit = data.split ? (data.kind === "pit" ? "pitcher" : "hitter") + "-seasons" : who;
+    var rows = data.rows.filter(teamHas).length, who = whoLabel(data.kind, data.pos, false);
+    var unit = data.split ? whoLabel(data.kind, data.pos, true) + "-seasons" : who;
     var lit = shown.filter(teamHas);
     var lost = !data.axes.z && lit.length && !lit.some(function (r) { return r._in !== false; });
     note.textContent = rows ? teamLabel() + ": " + rows.toLocaleString() + " of " + data.rows.length.toLocaleString() + " " + unit + "." +
@@ -1115,7 +1128,9 @@
     } else {
       var at = function (s) { return s.indexOf(":"); };
       var named = axes.filter(function (s) { return at(s) > 0; }).map(function (s) { return s.slice(0, at(s)); });
-      var kind = named[0] === "pit" ? "pit" : "bat";
+      // Hitters unless every stat named is a pitching one: Teams' default pair (pit:ERA+ against
+      // bat:wRC+) used to open Players on pitchers.
+      var kind = named.length && named.every(function (n) { return n === "pit"; }) ? "pit" : "bat";
       if (kind !== state.kind) { state.pos = ""; state.min = "q"; }
       state.kind = kind;
       axes = axes.map(function (s) { return at(s) > 0 && s.slice(0, at(s)) === kind ? s.slice(at(s) + 1) : ""; });

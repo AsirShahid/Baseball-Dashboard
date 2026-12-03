@@ -1061,3 +1061,20 @@ def test_trajectories_reuse_the_season_by_season_data(client):
     assert a == b and a
     # Qualified rows only, each meeting the season's own bar (the rows are built only for them).
     assert all(r["w"] >= 3.1 * 1 for r in a)
+
+
+# ---------- catcher charts and career links (2026-12-03) ----------
+
+def test_chart_payload_says_which_position(client):
+    got = client.get("/api/chart?view=player&kind=bat&x=wRC%2B&y=WAR&season=2024&pos=C").get_json()
+    assert got["pos"] == "C" and got["count"] > 0
+    assert client.get("/api/chart?view=player&kind=bat&x=wRC%2B&y=WAR&season=2024").get_json()["pos"] == ""
+    assert client.get("/api/chart?view=team&x=pit:ERA&y=bat:wRC%2B&season=2024&pos=C").get_json()["pos"] == ""
+
+
+def test_player_page_links_to_career_charts(client):
+    html = client.get(f"/player/{JUDGE}").get_data(as_text=True)
+    assert 'id="career-charts"' in html and ">Career charts<" in html
+    link = re.search(r'href="(/chart\?[^"]*)"[^>]*>Career charts', unescape(html)).group(1)
+    assert "view=player" in link and "season=2024" in link and "find=Aaron" in link and "pos=OF" in link  # fixtures hold 2024 only
+    assert client.get(link).status_code == 200

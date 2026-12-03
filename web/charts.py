@@ -197,6 +197,7 @@ def chart_payload(args) -> dict:
                        "fmt": "pctl" if era else c["fmt"], "better": c["better"], "rule": c["rule"]}
     fields = ["id", "name", "team", "season", "logo", "x", "y", "z", "w", "first", "last", "lg", "fids", "age"]
     return {"view": view, "kind": kind, "lo": lo, "hi": hi, "split": split, "era": era,
+            "pos": args.get("pos", "") if view == "player" else "",
             "axes": out_axes, "fields": fields,
             "rows": [[r.get(f) for f in fields] for r in rows], "count": len(rows),
             "label": queries.span_label(lo, hi), "notes": notes,

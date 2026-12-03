@@ -160,6 +160,48 @@ def teams():
                            filter_default=sort if sort in ranges.columns_for(kind, team=True) else "WAR")
 
 
+_LADDER = [*range(20, 251, 10), *range(300, 1001, 50), *range(1500, 10001, 500)]
+_CHART_POS = {"C", "1B", "2B", "3B", "SS", "DH", "OF"}
+
+
+def _career_charts(info: dict, main, pkind: str):
+    """Links from a player page to the chart explorer set to his whole career: his seasons, hitters
+    at his position (or pitchers), qualified, with him highlighted. None when he has no table."""
+    if not main or not main["rows"]:
+        return None
+    seasons = [r["season"] for r in main["rows"]]
+    lo, hi = min(seasons), max(seasons)
+    base = {"view": "player", "season": lo, "find": info["name"]}
+    if hi != lo:
+        base["to"] = hi
+    if pkind == "pit":
+        base["kind"] = "pit"
+        who = "pitcher"
+    else:
+        # His main position ("C", "SS/2B" -> SS, "LF" -> OF), as the chart's Position menu names it.
+        pos = (info.get("pos") or "").split("/")[0].split("-")[0]
+        pos = "OF" if pos in ("LF", "CF", "RF") else pos
+        if pos in _CHART_POS:
+            base["pos"] = pos
+        who = charts_who(pos)
+    # Over his seasons, the multi-season qualified cut; below it he would not be on the chart.
+    unit = "IP" if pkind == "pit" else "PA"
+    need = queries.need_for(pkind, lo, hi)
+    have = main["facts"]["weight"] or 0
+    if have < need:
+        base["min"] = max([n for n in _LADDER if n <= have] or [_LADDER[0]])
+    links = []
+    for title, x, y in charts.PRESETS[pkind]:
+        links.append({"title": title, "url": url_for("site.chart", **base, x=x, y=y)})
+    return {"lo": lo, "hi": hi, "who": who, "unit": unit, "links": links, "url": links[0]["url"],
+            "lowered": base.get("min")}
+
+
+def charts_who(pos: str) -> str:
+    return {"C": "catcher", "1B": "first baseman", "2B": "second baseman", "3B": "third baseman",
+            "SS": "shortstop", "OF": "outfielder", "DH": "designated hitter"}.get(pos, "hitter")
+
+
 @bp.route("/player/<int:pid>")
 def player(pid: int):
     info = queries.player_info(pid)
@@ -216,7 +258,8 @@ def player(pid: int):
             season = int(choice) if choice.isdigit() and int(choice) in pct_seasons else pct_seasons[0]
             choice = str(season)
             pct = queries.percentiles(pid, pkind, season)
-    return render_template("player.html", p=info, batting=batting, pitching=pitching, order=order,
+    career = _career_charts(info, main, pkind)
+    return render_template("player.html", p=info, batting=batting, pitching=pitching, order=order, career=career,
                            bmode=bmode, pmode=pmode, modes=queries.MODES, main=main, pkind=pkind,
                            pct=pct, pct_seasons=pct_seasons, pchoice=choice, span=span, span_rows=span_rows)
 
