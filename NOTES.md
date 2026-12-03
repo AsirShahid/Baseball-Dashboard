@@ -702,3 +702,12 @@ chart; and click Teams while looking at, say, K% against Contact% and see those 
 - Deployed 2026-11-30 04:25 UTC (11:25 PM ET Nov 29); `chart.js?v=1a22aafa1b8`. Rollback: `docker tag
   baseball-site:pre-teamhl-20261129 baseball-site:latest`, then `docker compose up -d --no-deps
   --no-build baseball-dashboard` from `vps-infra/stacks/baseball-dashboard`.
+
+## Era buttons and All time on every season picker (2026-12-03)
+
+- Players, Teams, Compare and Charts: `2026 · Last 5 · All time` always (Charts gained it), and in
+  Range mode a row of eras (`web/eras.py`): 19th century 1871-1900, Dead ball 1901-19, Live ball
+  1920-41, Integration 1942-60, Expansion 1961-76, Free agency 1977-93, Steroid 1994-2005,
+  Post-steroid 2006-14, Statcast 2015-now. Conventional boundaries, not an official MLB list;
+  Statcast split off because Savant's data starts in 2015. The era matching the seasons is lit.
+- Rollback image: `baseball-site:pre-eras-20261203`.

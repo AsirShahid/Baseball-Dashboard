@@ -29,6 +29,12 @@
   <a class="{{ 'on' if lo == latest - 4 and hi == latest }}" href="{{ url_with(season=latest - 4, to=latest, span=None) }}">Last 5</a>
   <a class="{{ 'on' if lo == seasons[-1] and hi == latest }}" href="{{ url_with(season=seasons[-1], to=latest, span=None) }}">All time</a>
 </div>
+{{ era_row(lo, hi) }}
+{%- endmacro %}
+
+{# The eras as one-tap ranges (web/eras.py), shown in Range mode. On the chart page they are buttons (chart.js). #}
+{% macro era_row(lo, hi, buttons=False, id='') -%}
+{% if ranges.eras %}<div class="eras"{% if id %} id="{{ id }}"{% endif %} data-eras{{ ' hidden' if lo == hi }}><span>Eras</span>{% for e in ranges.eras %}{% if buttons %}<button type="button" data-lo="{{ e.lo }}" data-hi="{{ e.hi }}" title="{{ e.note }}">{{ e.name }}<small>{{ e.span }}</small></button>{% else %}<a class="{{ 'on' if lo == e.lo and hi == e.hi }}" href="{{ url_with(season=e.lo, to=e.hi, span=None) }}" title="{{ e.note }}">{{ e.name }}<small>{{ e.span }}</small></a>{% endif %}{% endfor %}</div>{% endif %}
 {%- endmacro %}
 
 {% macro mode_seg(modes, mode, param='mode') -%}

@@ -468,6 +468,13 @@ sup.cov { color: var(--accent); font-size: 9px; margin-left: 1px; vertical-align
 /* Season or range (span picker and the chart's menus) */
 .spanpick { flex-wrap: wrap; }
 .spanmode button { padding: 4px 9px; font-size: 12px; }
+.eras { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex-basis: 100%; }
+.eras[hidden] { display: none; }
+.eras > span { color: var(--muted); font-size: 12px; margin-right: 2px; }
+.eras a, .eras button { display: inline-flex; align-items: baseline; gap: 5px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--dim); cursor: pointer; font-size: 12px; text-decoration: none; white-space: nowrap; }
+.eras small { color: var(--muted); font-size: 11px; }
+.eras a:hover, .eras button:hover { border-color: var(--accent); color: var(--text); }
+.eras .on, .eras .on small { border-color: var(--accent); color: var(--accent); }
 .spanpick[data-mode="one"] .span-to, .spanpick[data-mode="one"] select[data-end="last"],
 .spanpick[data-mode="one"] #c-to { display: none; }
 

@@ -1079,3 +1079,22 @@ def test_player_page_links_to_career_charts(client):
     assert "view=player" in link and "season=2024" in link and "find=Aaron" in link  # fixtures hold 2024 only
     assert "pos=" not in link
     assert client.get(link).status_code == 200
+
+
+# ---------- era buttons (2026-12-03) ----------
+
+def test_season_pickers_offer_eras_and_all_time(client):
+    from web import eras
+    got = eras.presets(1955, 2024)
+    names = [e["name"] for e in got["eras"]]
+    assert names[0] == "Integration" and names[-1] == "Statcast"          # clamped to the seasons on file
+    assert got["eras"][0]["lo"] == 1955 and got["eras"][-1]["hi"] == 2024 and got["eras"][-1]["span"] == "2015\u201324"
+    assert [q["name"] for q in got["quick"]] == ["2024", "Last 5", "All time"]
+    # One season: the era row is there but hidden until Range; a range lights its era.
+    one = client.get("/players?season=2024").get_data(as_text=True)
+    assert re.search(r'class="eras" data-eras hidden', one)
+    span = unescape(client.get("/players?season=1994&to=2005").get_data(as_text=True))
+    assert 'data-eras hidden' not in span
+    assert re.search(r'<a class="on" href="/players\?season=1994&to=2005"[^>]*>Steroid', span)
+    chart = client.get("/chart").get_data(as_text=True)
+    assert 'id="c-quick"' in chart and 'id="c-eras"' in chart and 'data-lo="1994" data-hi="2005"' in chart

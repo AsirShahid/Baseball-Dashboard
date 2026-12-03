@@ -52,6 +52,8 @@
         box.dataset.mode = "range";
         box.querySelectorAll("[data-set]").forEach(function (b) { b.classList.toggle("on", b === button); });
         last.value = String(hi);
+        var eras = box.parentNode.querySelector("[data-eras]");   // the era buttons (web/eras.py)
+        if (eras) eras.hidden = false;
       });
     });
     first.addEventListener("change", function () {

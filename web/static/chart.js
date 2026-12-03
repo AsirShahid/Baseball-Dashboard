@@ -189,6 +189,13 @@
     Array.prototype.forEach.call($("span").querySelectorAll("[data-set]"), function (b) {
       b.classList.toggle("on", (b.dataset.set === "range") === ranged);
     });
+    // Latest / Last 5 / All time and the eras (shown in Range mode): the one matching the seasons is lit.
+    $("eras").hidden = !ranged;
+    [$("quick"), $("eras")].forEach(function (box) {
+      Array.prototype.forEach.call(box.querySelectorAll("[data-lo]"), function (b) {
+        b.classList.toggle("on", b.dataset.lo === String(state.season) && b.dataset.hi === String(state.to));
+      });
+    });
     var unit = state.kind === "pit" ? "IP" : "PA";
     $("min-label").textContent = "Min " + unit;
     var span = +state.to !== +state.season;
@@ -1178,6 +1185,20 @@
       syncControls(); load();
     });
   });
+  // One tap sets both ends: Latest, Last 5, All time and the eras (web/eras.py).
+  function pickRange(event) {
+    var button = event.target.closest("[data-lo]");
+    if (!button) return;
+    state.season = button.dataset.lo; state.to = button.dataset.hi;
+    ranged = state.season !== state.to;
+    if (!ranged) {
+      state.split = false; state.path = false;
+      if (state.min !== "q" && +state.min >= 1000) state.min = "q";
+    }
+    syncControls(); load();
+  }
+  $("quick").addEventListener("click", pickRange);
+  $("eras").addEventListener("click", pickRange);
   // Min and Max age: one end never passes the other.
   ["age_min", "age_max"].forEach(function (id) {
     $(id).addEventListener("change", function () {

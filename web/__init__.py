@@ -12,7 +12,7 @@ from markupsafe import Markup
 
 from pipeline import teams as T
 
-from . import db, fmt, queries, svg
+from . import db, eras, fmt, queries, svg
 
 ROOT = Path(__file__).resolve().parent
 NAV = [
@@ -131,8 +131,10 @@ def create_app(data_root=None) -> Flask:
     @app.context_processor
     def shared():
         if not db.available():
-            return {"seasons": [], "latest": 0, "favorite": app.config["FAVORITE_TEAM"]}
-        return {"seasons": queries.seasons(), "latest": queries.latest_season(),
+            return {"seasons": [], "latest": 0, "ranges": eras.presets(0, 0), "favorite": app.config["FAVORITE_TEAM"]}
+        seasons = queries.seasons()
+        return {"seasons": seasons, "latest": queries.latest_season(),
+                "ranges": eras.presets(seasons[-1] if seasons else 0, queries.latest_season()),
                 "favorite": app.config["FAVORITE_TEAM"]}
 
     @app.after_request
