@@ -795,3 +795,28 @@ chart; and click Teams while looking at, say, K% against Contact% and see those 
   `~/archive/baseball-photos/wikidata-image-corrections-2026-12-03.md`. When Wikidata is corrected,
   the weekly check picks up a new image by itself.
 - Rollback image: `baseball-site:pre-photodesc-20261203` (same schema; the next weekly check rebuilds the old set).
+
+## Stat ranges on Charts (2026-12-03)
+
+- Filters card: **+ Stat range** (stat picker, At least / At most, chips that reopen or drop, Clear
+  all), as on basketball. Same `?f=` as the Players and Teams tables (`f=HR:30:,K%::20`); team charts
+  name the side (`f=bat:HR:200:`, `pit:ERA::3.5`). Values as the table shows them (K% 25 = 25.0%, AVG
+  .300, IP 150.1 = 150 1/3, `ranges.passes`); reversed ends swapped, last wins, at most 8, unknown
+  stats dropped.
+- The server filters (`charts.chart_ranges`, `f` in `payload_key`): each ranged stat is fetched with
+  the axes and travels as `f0`, `f1`... (tooltip, CSV). Always the stat itself, never an era
+  percentile. Over a span it is the span's total; era-adjusted over a span, whose points are built
+  season by season and combined, `_span_range_values` puts the span totals on (players by id over the
+  same league and ages, clubs by code over their seasons with it). Under Qualified a ranged rate stat
+  adds its qualifier (`_rules(axes, rngs)`). Filtering happens before the 20,000-point cap, so a
+  ranged all-time season-by-season chart can draw.
+- Hitters / Pitchers and Teams / Players drop the ranges.
+- Tests: two new; `pytest tests -q`: 124 passed. Live data (candidate, then the production
+  container), each result compared with the same chart with the ranged stat on an axis: 2025 HR >= 30
+  is 32 qualified hitters; K% <= 20 (72); 2015-24 HR >= 200 (34); 50-HR seasons 1995-2024 (32);
+  era-adjusted 2015-24 HR >= 200 with span totals; 2024 teams with 200+ HR (6); team era span
+  ERA <= 4 (9 clubs); IP >= 150.1 (69); plus the UI flow at 820 and 1280 px. 25 checks.
+- Deployed 2026-12-04 04:00:52 UTC (11:00 PM ET Dec 3), site container only (the updater keeps its
+  image until it is next recreated; nothing it runs changed). Rollback: `docker tag
+  baseball-site:pre-ranges-20261203 baseball-site:latest`, then `docker compose up -d --no-deps
+  --no-build baseball-dashboard` from `vps-infra/stacks/baseball-dashboard`.
