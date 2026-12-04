@@ -21,22 +21,27 @@
 </select>
 {%- endmacro %}
 
-{# The chart's stat ranges (chart.js, charts.chart_ranges): the tables' ?f=HR:30:, filtered by the server. #}
-{% macro chart_ranges() -%}
-<div class="cranges" id="c-ranges">
-  <div class="field"><span title="Keep only the points whose stat is inside a range, compared as the table shows the number (K% 25 means 25.0%, AVG .300, IP 150.1 is 150 1/3). Under Qualified a ranged rate stat also needs its own qualifier, as on the tables. Over a range of seasons it is the span's total; era-adjusted charts still compare the stat itself, not its percentile. Several ranges must all hold.">Stat ranges</span></div>
-  <div class="find-chips" id="c-range-chips" hidden></div>
-  <button type="button" class="btn small" id="c-range-add">+ Stat range</button>
-  <form class="cr-form" id="c-range-form" hidden>
-    <label class="field"><span>Stat</span><select id="c-range-stat" data-statpick aria-label="Stat for the range"></select></label>
-    <div class="pair">
-      <label class="field"><span>At least</span><input type="number" step="any" id="c-range-lo" placeholder="Any" autocomplete="off" inputmode="decimal"></label>
-      <label class="field"><span>At most</span><input type="number" step="any" id="c-range-hi" placeholder="Any" autocomplete="off" inputmode="decimal"></label>
-    </div>
-    <div class="sf-actions"><button class="btn primary" type="submit">Apply</button><button class="btn" type="button" id="c-range-cancel">Cancel</button></div>
-    <p class="sf-hint" id="c-range-hint" aria-live="polite"></p>
-  </form>
+{# The chart's statistical filters, Stathead style (chart.js): rows of stat, >= / <= / =, value; a
+   fresh row appears when the last is used. Saved as the tables' ?f=HR:30: and filtered by the server (charts.chart_ranges). #}
+{% macro chart_ranges(note="Compared as the chart shows the number (TS% 58 means 58.0%). Under Qualified a filtered stat also needs its own minimum, as on the tables. Every filter must hold.") -%}
+<div class="cblock" id="c-ranges"><span class="clabel" title="{{ note }}">Stat filters</span>
+  <div class="frows" id="c-range-rows"></div>
+  <p class="sf-hint" id="c-range-hint" aria-live="polite"></p>
 </div>
+{%- endmacro %}
+
+{# The chart's results, Stathead's "Query Results Table" (chart.js fills it): every dot on the chart, sortable, paged. #}
+{% macro chart_results(csv=True) -%}
+<section class="card qres" id="c-results">
+  <div class="qres-head">
+    <h2>Query results <span class="muted" id="c-res-count"></span></h2>
+    <div class="qres-actions">{% if csv %}<button type="button" class="btn small" id="c-csv">Download CSV</button>{% endif %}</div>
+  </div>
+  <div class="pager top" id="c-res-pager-top"></div>
+  <div class="table-wrap"><table class="stats" id="c-res"><thead></thead><tbody></tbody></table></div>
+  <div class="pager" id="c-res-pager"></div>
+  <div class="sub" id="c-res-note"></div>
+</section>
 {%- endmacro %}
 
 {% macro span_picker(lo, hi) -%}

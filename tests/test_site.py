@@ -1178,11 +1178,13 @@ def test_chart_stat_range_over_a_span_era_and_teams(client):
     assert {r["team"] for r in teams} == {r["team"] for r in ref if r["x"] >= 200}
     assert data["ranges"] == [{"key": "bat:HR", "field": "f0", "fmt": data["ranges"][0]["fmt"], "name": data["ranges"][0]["name"],
                                "label": "Hitting HR", "lo": 200.0, "hi": None}]
-    # The chart page keeps ?f= for the script and has the controls.
+    # The chart page keeps ?f= for the script and is laid out like a Stathead finder.
     html = client.get("/chart?view=player&f=HR:30:").get_data(as_text=True)
     assert '"f": "HR:30:"' in unescape(html) or '"f":"HR:30:"' in unescape(html)
-    for part in ('id="c-range-add"', 'id="c-range-form"', '<select id="c-range-stat" data-statpick'):
+    for part in ('id="c-search-text"', 'id="c-criteria-toggle"', '>Statistical filters <small>', '>Team filters<',
+                 '>Biographical filters<', 'id="c-range-rows"', 'id="c-age-quick"', 'id="c-results"', 'id="c-csv"'):
         assert part in html
+    assert 'id="c-board"' not in html and 'class="card results"' not in html   # .results is the search dropdown
     # The cache tells ranges apart.
     from web import charts
     assert charts.payload_key({"f": "HR:30:"}) != charts.payload_key({"f": "HR:20:"})

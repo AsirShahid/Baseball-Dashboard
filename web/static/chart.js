@@ -202,19 +202,6 @@
       if (id === "z" ? state.z && !COLS[state.z] : !COLS[state[id]]) state[id] = id === "z" ? "" : DEFAULTS[key()][id === "x" ? 0 : 1];
       select.value = state[id];
     });
-    // The stat range picker: every stat the axes offer.
-    var pick = $("range-stat"), was = pick.value;
-    pick.textContent = "";
-    menu().forEach(function (g) {
-      var box = document.createElement("optgroup");
-      box.label = g[0];
-      g[1].forEach(function (c) {
-        var head = c[4] || c[0];
-        box.appendChild(new Option(head + (c[1] && c[1] !== head ? "  \u00b7  " + c[1] : ""), g[2] + c[0]));
-      });
-      pick.appendChild(box);
-    });
-    if (was && COLS[was]) pick.value = was;
     var presets = $("presets");
     presets.textContent = "";
     PRESETS[key()].forEach(function (p) {
@@ -229,21 +216,18 @@
     Array.prototype.forEach.call($("kind").children, function (b) { b.classList.toggle("on", b.dataset.v === state.kind); });
     var players = state.view === "player";
     $("kind").hidden = !players;
-    $("player-filters").hidden = !players; $("age-filters").hidden = !players;
+    // Rows and sections for one view only (data-only="player" or "team").
+    Array.prototype.forEach.call(root.querySelectorAll("[data-only]"), function (el) { el.hidden = el.dataset.only !== state.view; });
     $("find").placeholder = players ? "Player name" : "Team name";   // one, for the view on show
-
-    $("team-field").hidden = !players;
-    $("only-row").hidden = !players;
     $("only").disabled = !state.team;
-    $("logos-row").hidden = players;
     $("season").value = state.season; $("to").value = state.to;
     if (state.to !== state.season) ranged = true;
     $("span").dataset.mode = ranged ? "range" : "one";
     Array.prototype.forEach.call($("span").querySelectorAll("[data-set]"), function (b) {
       b.classList.toggle("on", (b.dataset.set === "range") === ranged);
     });
-    // Latest / Last 5 / All time and the eras (shown in Range mode): the one matching the seasons is lit.
-    $("eras").hidden = !ranged;
+    // Latest / Last 5 / All time and the eras (Stathead's quick picks, always shown): the one matching the seasons is lit.
+    $("eras").hidden = false;
     [$("quick"), $("eras")].forEach(function (box) {
       Array.prototype.forEach.call(box.querySelectorAll("[data-lo]"), function (b) {
         b.classList.toggle("on", b.dataset.lo === String(state.season) && b.dataset.hi === String(state.to));
@@ -265,6 +249,7 @@
     var ages = [["", "Any"]];
     for (var age = 17; age <= 50; age++) ages.push([String(age), String(age)]);
     fillSelect($("age_min"), ages, state.age_min); fillSelect($("age_max"), ages, state.age_max);
+    Array.prototype.forEach.call($("age-quick").children, function (b) { b.classList.toggle("on", b.dataset.ages === state.age_min + ":" + state.age_max); });
     $("team").value = state.team; $("league").value = state.league; $("only").checked = state.only;
     $("split").checked = state.split; $("path").checked = state.path; $("era").checked = state.era;
     $("split").disabled = !span; $("path").disabled = !span || !!state.z;
@@ -341,6 +326,7 @@
       renderRanges();
       pinned = null; hovered = null; tip.hidden = true;
       zoom = null; rot.zoom = 1;
+      table.dirty = true; table.page = 1;
       draw();
     }).catch(function () { drawMessage("Could not load the data. Reload to try again."); });
   }
@@ -350,11 +336,13 @@
     svg.setAttribute("viewBox", "0 0 " + width + " " + height);
     svg.setAttribute("width", width); svg.setAttribute("height", height);
     make("text", { x: width / 2, y: height / 2, "text-anchor": "middle", class: "axis-title" }, svg).textContent = text;
-    $("count").textContent = ""; $("board").textContent = ""; $("title").textContent = "";
+    $("count").textContent = ""; $("title").textContent = "";
+    // An empty chart still says what was searched; an error (no data) says only the error.
+    if (data) { renderSearch(); renderResults(); } else { $("search-text").textContent = text; table.dirty = true; renderResults(); }
   }
 
   // ---------------------------------------------------------------- draw
-  function update() { pinned = null; hovered = null; tip.hidden = true; writeUrl(); draw(); }
+  function update() { pinned = null; hovered = null; tip.hidden = true; table.dirty = true; table.page = 1; writeUrl(); draw(); }
 
   function draw() {
     if (!data) return;
@@ -418,7 +406,9 @@
       });
     });
     if (az) draw3d(width, height, narrow); else draw2d(width, height, narrow, players, focus);
-    drawBoard(players);
+    // The search sentence, and the results table when the points changed (not on every zoom, pan or turn).
+    renderSearch();
+    if (table.dirty) renderResults();
     findNote(players, terms, match, via);
     teamNote(players);
     var zoomed = az ? rot.zoom !== 1 : !!zoom;
@@ -970,25 +960,6 @@
 
   function teamColor(code) { return TEAM_COLORS[code] || "#7fa3d9"; }
 
-  function drawBoard(players) {
-    var board = $("board");
-    board.textContent = "";
-    $("board-title").textContent = data.axes.z ? "Best on all three axes" : "Best on both axes";
-    $("board-note").textContent = data.axes.z
-      ? "Average of the three axis percentiles (depth included), counting \"lower is better\" stats (ERA, K% for hitters) the right way round."
-      : "Average of the two axis percentiles, counting \"lower is better\" stats (ERA, K% for hitters) the right way round.";
-    shown.slice().sort(function (a, b) { return b._score - a._score; }).slice(0, 10).forEach(function (r, i) {
-      var item = document.createElement("li");
-      var rank = document.createElement("i"); rank.textContent = i + 1;
-      var link = document.createElement("a");
-      link.href = players ? "/player/" + r.id : "/team/" + r.team + "?season=" + (r.season || r.last || data.hi);
-      link.textContent = r.name + (r.season && data.split ? " " + r.season : "");
-      var value = document.createElement("b"); value.textContent = Math.round(r._score * 100);
-      item.appendChild(rank); item.appendChild(link); item.appendChild(value);
-      board.appendChild(item);
-    });
-  }
-
   function shortName(name, narrow) {
     var parts = String(name).split(" ");
     if (parts.length < 2) return name;
@@ -1240,7 +1211,7 @@
       return +v.toFixed(2);
     }
     var unit = data.kind === "pit" && data.view === "player" ? "ip" : "d0";
-    shown.slice().sort(function (p, q) { return q._score - p._score; }).forEach(function (r) {
+    sortedRows().forEach(function (r) {   // in the results table's order
       var row = [r.name, r.team, r.season || "", r.first || "", r.last || "", round(r.w, unit)];
       if (data.view === "player") row.splice(2, 0, r.age == null ? "" : r.age);
       ["x", "y", "z"].forEach(function (k) { if (a[k]) row.push(round(r[k], a[k].fmt)); });
@@ -1257,10 +1228,11 @@
     document.body.appendChild(link); link.click(); link.remove();
   }
 
-  // ------------------------------------------------------------- stat ranges
-  // Chips under "Stat ranges": the text reopens the range, the x drops it. "+ Stat range" opens the
-  // form; Apply adds the range (or replaces the one being changed, or another on the same stat).
-  var editing = null;
+  // ------------------------------------------------------------- statistical filters
+  // Stathead's rows: a stat, >= / <= / =, a value. Rows on one stat make one range (?f=HR:30:, the
+  // tables' parameter; team charts name the side, bat:HR:200:): >= sets the low end, <= the high end,
+  // = both. The server filters (charts.chart_ranges). A blank row waits at the end for the next filter.
+  // Typing applies after a pause; Enter, a pick or leaving the box applies at once.
   var RANGE_HINTS = {
     pct1: "In percent, as the table shows it: 25 means 25.0%.",
     avg: "As the table shows it: .300.",
@@ -1269,67 +1241,333 @@
     s0: "Negative numbers work: -5 for a minus.",
     s1: "Negative numbers work: -2.5 for a minus."
   };
-  function renderRanges() {
-    var box = $("range-chips");
-    box.textContent = "";
-    state.ranges.forEach(function (g) {
-      var chip = document.createElement("span"), edit = document.createElement("button"), x = document.createElement("button");
-      var text = rangeText(g);
-      chip.className = "fchip";
-      edit.type = "button"; edit.className = "fchip-edit"; edit.textContent = text; edit.title = "Change this range";
-      edit.addEventListener("click", function () { openRange(g); });
-      x.type = "button"; x.textContent = "\u00d7"; x.title = "Remove"; x.setAttribute("aria-label", "Remove " + text);
-      x.addEventListener("click", function () { setRanges(state.ranges.filter(function (o) { return o !== g; })); });
-      chip.appendChild(edit); chip.appendChild(x); box.appendChild(chip);
-    });
-    if (state.ranges.length > 1) {
-      var all = document.createElement("button");
-      all.type = "button"; all.className = "fchip-clear"; all.textContent = "Clear all";
-      all.addEventListener("click", function () { setRanges([]); });
-      box.appendChild(all);
+  var rows = [], rowsView = "", rowTimer = null, focusRow = null, optCache = {};
+  function activeRanges() { return state.ranges.filter(function (g) { return !!COLS[g.key]; }); }
+  function statOptions(select) {   // "Choose a stat" and every stat the axes offer (built once a view)
+    var k = key();
+    if (!optCache[k]) {
+      var frag = document.createDocumentFragment();
+      menu().forEach(function (g) {
+        var box = document.createElement("optgroup");
+        box.label = g[0];
+        g[1].forEach(function (c) {
+          var head = c[4] || c[0];
+          box.appendChild(new Option(head + (c[1] && c[1] !== head ? "  \u00b7  " + c[1] : ""), g[2] + c[0]));
+        });
+        frag.appendChild(box);
+      });
+      optCache[k] = frag;
     }
-    box.hidden = !state.ranges.length;
-    $("range-add").hidden = !$("range-form").hidden || state.ranges.length >= 8;
+    select.textContent = "";
+    select.appendChild(new Option("Choose a stat", ""));
+    select.appendChild(optCache[k].cloneNode(true));
   }
-  function setRanges(list) { state.ranges = list; renderRanges(); load(); }   // the server filters
-  function rangeHint() {
-    var c = COLS[$("range-stat").value];
+  function rowRule(row) {
+    var k = row.stat.value, v = rangeNumber(row.val.value);
+    if (!k || !COLS[k] || v === null || !row.val.checkValidity()) return null;
+    return { key: k, op: row.op.value, v: v };
+  }
+  function rangesFromRows() {
+    var out = [], at = {};
+    rows.forEach(function (row) {
+      var r = rowRule(row);
+      if (!r) return;
+      var g = at[r.key];
+      if (!g) { g = at[r.key] = { key: r.key, lo: null, hi: null }; out.push(g); }
+      if (r.op !== "le") g.lo = g.lo === null ? r.v : Math.max(g.lo, r.v);
+      if (r.op !== "ge") g.hi = g.hi === null ? r.v : Math.min(g.hi, r.v);
+    });
+    out.forEach(function (g) { if (g.lo !== null && g.hi !== null && g.lo > g.hi) { var t = g.lo; g.lo = g.hi; g.hi = t; } });
+    return out.slice(0, 8);
+  }
+  function rulesFromRanges(list) {
+    var out = [];
+    list.forEach(function (g) {
+      if (g.lo !== null && g.lo === g.hi) { out.push({ key: g.key, op: "eq", v: g.lo }); return; }
+      if (g.lo !== null) out.push({ key: g.key, op: "ge", v: g.lo });
+      if (g.hi !== null) out.push({ key: g.key, op: "le", v: g.hi });
+    });
+    return out;
+  }
+  function sig(list) { return list.map(rangePart).join(","); }
+  function markRow(row) {
+    row.el.classList.toggle("blank", !row.stat.value && row.val.value === "");
+    row.el.classList.toggle("off", !!row.stat.value && !rowRule(row));
+  }
+  function makeRow(rule) {
+    var el = document.createElement("div"), stat = document.createElement("select"), op = document.createElement("select");
+    var val = document.createElement("input"), x = document.createElement("button");
+    el.className = "frow";
+    stat.className = "f-stat"; stat.setAttribute("aria-label", "Stat");
+    statOptions(stat);
+    op.className = "f-op"; op.setAttribute("aria-label", "Comparison");
+    [["ge", "\u2265"], ["le", "\u2264"], ["eq", "="]].forEach(function (o) { op.appendChild(new Option(o[1], o[0])); });
+    val.type = "number"; val.step = "any"; val.className = "f-val"; val.placeholder = "Value";
+    val.setAttribute("inputmode", "decimal"); val.setAttribute("aria-label", "Value"); val.setAttribute("enterkeyhint", "done");
+    x.type = "button"; x.className = "f-x"; x.textContent = "\u00d7"; x.title = "Remove this filter"; x.setAttribute("aria-label", "Remove this filter");
+    el.appendChild(stat); el.appendChild(op); el.appendChild(val); el.appendChild(x);
+    $("range-rows").appendChild(el);
+    var row = { el: el, stat: stat, op: op, val: val };
+    if (rule) { stat.value = rule.key; op.value = rule.op; val.value = rule.v; }
+    if (window.StatPick) StatPick.attach(stat);
+    stat.addEventListener("change", function () {
+      focusRow = row; tidyRows(); applyRows(true);
+      if (stat.value && row.val.value === "" && window.matchMedia && window.matchMedia("(pointer: fine)").matches) row.val.focus();
+    });
+    op.addEventListener("change", function () { focusRow = row; applyRows(true); });
+    val.addEventListener("input", function () { focusRow = row; applyRows(false); });
+    val.addEventListener("change", function () { applyRows(true); });
+    val.addEventListener("focus", function () { focusRow = row; rowHint(); });
+    val.addEventListener("keydown", function (event) { if (event.key === "Enter") { event.preventDefault(); applyRows(true); val.blur(); } });
+    x.addEventListener("click", function () {
+      el.remove(); rows = rows.filter(function (o) { return o !== row; });
+      if (focusRow === row) focusRow = null;
+      tidyRows(); applyRows(true);
+    });
+    rows.push(row);
+    markRow(row);
+    return row;
+  }
+  // One blank row, at the end.
+  function tidyRows() {
+    rows.slice(0, -1).forEach(function (row) {
+      if (!row.stat.value && row.val.value === "" && row !== focusRow) { row.el.remove(); rows = rows.filter(function (o) { return o !== row; }); }
+    });
+    var last = rows[rows.length - 1];
+    if ((!last || last.stat.value || last.val.value !== "") && rows.length < 16) makeRow(null);
+    rows.forEach(markRow);
+  }
+  // From syncControls and after a load: rows follow the state when it changed elsewhere (a link,
+  // Teams/Players, Hitters/Pitchers, a stat the server did not take).
+  function renderRanges() {
+    if (rowsView !== key() || sig(rangesFromRows()) !== sig(activeRanges())) {
+      rows.forEach(function (row) { row.el.remove(); });
+      rows = []; focusRow = null; rowsView = key();
+      rulesFromRanges(activeRanges()).forEach(makeRow);
+    }
+    tidyRows();
+    rowHint();
+  }
+  function applyRows(now) {
+    clearTimeout(rowTimer);
+    rows.forEach(markRow);
+    var go = function () {
+      var list = rangesFromRows();
+      if (sig(list) !== sig(state.ranges)) { state.ranges = list; load(); }   // the server filters
+      rowHint();
+    };
+    if (now) go(); else rowTimer = setTimeout(go, 450);
+  }
+  function rowHint() {
+    var row = focusRow && rows.indexOf(focusRow) !== -1 ? focusRow : null;
+    var c = row ? COLS[row.stat.value] : null;
     $("range-hint").textContent = c ? RANGE_HINTS[c[2]] || "" : "";
   }
-  function openRange(g) {
-    editing = g || null;
-    var pick = $("range-stat"), usual = { bat: "HR", pit: "SO", team: "bat:HR" }[key()];
-    pick.value = g ? g.key : COLS[usual] ? usual : "";
-    if (pick.selectedIndex < 0) pick.selectedIndex = 0;
-    $("range-lo").value = g && g.lo !== null ? g.lo : "";
-    $("range-hi").value = g && g.hi !== null ? g.hi : "";
-    $("range-form").hidden = false;
-    renderRanges(); rangeHint();
-    if (window.matchMedia && window.matchMedia("(pointer: fine)").matches) $("range-lo").focus();
-  }
-  function closeRange() {
-    editing = null;
-    $("range-form").hidden = true;
-    renderRanges();
-  }
-  $("range-add").addEventListener("click", function () { openRange(null); });
-  $("range-cancel").addEventListener("click", closeRange);
-  $("range-stat").addEventListener("change", rangeHint);
-  $("range-form").addEventListener("keydown", function (event) { if (event.key === "Escape") closeRange(); });
-  $("range-form").addEventListener("submit", function (event) {
-    event.preventDefault();
-    var k = $("range-stat").value, lo = rangeNumber($("range-lo").value), hi = rangeNumber($("range-hi").value);
-    if (!COLS[k] || (lo === null && hi === null) || !$("range-lo").checkValidity() || !$("range-hi").checkValidity()) {
-      $("range-hint").textContent = "Type a number in At least, At most or both.";
-      return;
+
+  // ------------------------------------------------------------- current search
+  // Stathead's "Current Search": the whole query in a sentence, filters in bold.
+  function renderSearch() {
+    var out = $("search-text");
+    if (!data) return;
+    out.textContent = "";
+    var add = function (text, strong) {
+      var node = strong ? document.createElement("b") : document.createTextNode(text);
+      if (strong) node.textContent = text;
+      out.appendChild(node);
+    };
+    var players = data.view === "player", span = data.lo !== data.hi;
+    var parts = [[span && !data.split ? "For combined seasons" : "For single seasons"]];
+    parts.push([(players ? whoLabel(data.kind, data.pos, false) : "teams") + " " + (span ? "from " + data.lo + " to " + data.hi : "in " + data.label)]);
+    if (state.league) parts.push(["in the " + state.league]);
+    if (players) {
+      if (state.min === "q") parts.push(["qualified" + (data.need ? " (" + data.need.replace(/^Qualified: /, "") + ")" : "")]);
+      else parts.push(["with at least " + Number(state.min).toLocaleString() + " " + (data.kind === "pit" ? "IP" : "PA")]);
+      var lo = state.age_min, hi = state.age_max;
+      if (lo || hi) parts.push([lo && hi ? (lo === hi ? "age " + lo : "ages " + lo + " to " + hi) : lo ? "age " + lo + " and over" : "age " + hi + " and under"]);
     }
-    if (lo !== null && hi !== null && lo > hi) { var t = lo; lo = hi; hi = t; }
-    var list = state.ranges.filter(function (o) { return o.key !== k && o !== editing; });
-    list.push({ key: k, lo: lo, hi: hi });
-    editing = null;
-    $("range-form").hidden = true;
-    if ($("range-lo") === document.activeElement || $("range-hi") === document.activeElement) document.activeElement.blur();
-    setRanges(list.slice(-8));
+    if (data.era) parts.push(["era-adjusted (season percentiles)"]);
+    var list = (data.ranges || []).length ? activeRanges() : [];
+    if (list.length) {
+      var bit = ["with "];
+      list.forEach(function (g, i) { bit.push({ b: rangeText(g) }); if (i < list.length - 1) bit.push(i === list.length - 2 ? " and " : ", "); });
+      parts.push(bit);
+    }
+    if (players && state.team) parts.push(state.only ? ["on the ", { b: teamLabel() }, " only"] : [{ b: teamLabel() }, " highlighted"]);
+    var picks = findList();
+    if (picks.length) parts.push(["highlighting ", { b: joinNames(picks) }]);
+    var sc = resultCols().filter(function (c) { return c.k === table.key; })[0];
+    if (sc) parts.push(["sorted by " + (table.asc ? "ascending " : "descending ") + (sc.long || sc.head)]);
+    parts.forEach(function (p, i) {
+      if (i) add(", ");
+      p.forEach(function (piece) { if (typeof piece === "string") add(piece); else add(piece.b, true); });
+    });
+    var a = data.axes;
+    add(". " + a.y.label + " against " + a.x.label + (a.z ? " and " + a.z.label : "") + ": " + shown.length.toLocaleString() + " " +
+      (data.split ? (players ? whoLabel(data.kind, data.pos, true) : "team") + "-seasons" : players ? whoLabel(data.kind, data.pos, shown.length === 1) : "teams") + ".");
+  }
+
+  // ------------------------------------------------------------- results table
+  // Stathead's "Query Results Table": every point on the chart, ranked, sortable, paged (200 a page).
+  var table = { key: "_score", asc: false, page: 1, per: 200, dirty: true };
+  function axisKey(a) { var ax = data.axes[a]; return ax ? (data.view === "team" ? ax.kind + ":" : "") + ax.key : ""; }
+  function resultCols() {
+    if (!data) return [];
+    var players = data.view === "player", span = data.lo !== data.hi, out = [];
+    out.push({ k: "name", head: players ? "Player" : "Team", cls: "name t", text: true, long: "name" });
+    if (span) out.push({ k: data.split ? "season" : "first", head: data.split ? "Season" : "Seasons", cls: "t", season: true, long: "season" });
+    if (players && data.rows.some(function (r) { return r.age != null; })) out.push({ k: "age", head: "Age", fmt: "d0", long: "age" });
+    if (players) out.push({ k: "team", head: "Team", cls: "t", text: true, long: "team" });
+    if (!players && data.rows.some(function (r) { return r.lg; })) out.push({ k: "lg", head: "Lg", cls: "t", text: true, long: "league" });
+    if (players) out.push({ k: "w", head: data.kind === "pit" ? "IP" : "PA", fmt: data.kind === "pit" ? "ip" : "d0", long: data.kind === "pit" ? "IP" : "PA" });
+    var seen = {};
+    ["x", "y", "z"].forEach(function (a) {
+      var ax = data.axes[a];
+      if (!ax) return;
+      seen[axisKey(a)] = true;
+      out.push({ k: a, head: ax.label, title: ax.name, fmt: ax.fmt, long: ax.label });
+    });
+    (data.ranges || []).forEach(function (g) {
+      if (seen[g.key] && !data.era) return;   // on an axis already (with era on, the axis is a percentile)
+      out.push({ k: g.field, head: g.label, title: g.name, fmt: g.fmt, long: g.label });
+    });
+    out.push({ k: "_score", head: "Score", fmt: "score", cls: "score", long: "Score",
+      title: data.axes.z ? "Average of the three axis percentiles (depth included), lower-is-better stats turned round" : "Average of the two axis percentiles, lower-is-better stats turned round" });
+    return out;
+  }
+  function cellValue(r, c) {
+    if (c.k === "_score") return r._score;
+    if (c.k === "team") return r.team === "- - -" ? "2+ teams" : r.team;
+    return r[c.k];
+  }
+  function cellText(r, c) {
+    var v = cellValue(r, c);
+    if (v == null || v === "") return "";
+    if (c.fmt === "score") return String(Math.round(v * 100));
+    if (c.season) return data.split ? String(r.season || "") : r.first && r.last && r.first !== r.last ? r.first + "\u2013" + r.last : String(r.first || "");
+    if (c.text) return String(v);
+    return show(v, c.fmt);
+  }
+  function sortedRows() {
+    var cols = resultCols(), c = cols.filter(function (o) { return o.k === table.key; })[0] || cols[cols.length - 1];
+    table.key = c.k;
+    var dir = table.asc ? 1 : -1;
+    return shown.slice().sort(function (a, b) {
+      var x = cellValue(a, c), y = cellValue(b, c);
+      if (x == null || x === "") return (y == null || y === "") ? 0 : 1;   // blanks last either way
+      if (y == null || y === "") return -1;
+      if (c.text) return dir * String(x).localeCompare(String(y));
+      return dir * (x - y) || (b._score || 0) - (a._score || 0);
+    });
+  }
+  function pageOf(r) {
+    return data.view === "player" ? "/player/" + r.id : "/team/" + r.team + "?season=" + (r.season || r.last || data.hi);
+  }
+  function renderResults() {
+    table.dirty = false;
+    var head = $("res").tHead, body = $("res").tBodies[0];
+    head.textContent = ""; body.textContent = "";
+    $("res-pager-top").textContent = ""; $("res-pager").textContent = ""; $("res-count").textContent = ""; $("res-note").textContent = "";
+    if (!data) return;
+    var cols = resultCols(), players = data.view === "player", list = sortedRows();
+    var pages = Math.max(1, Math.ceil(list.length / table.per));
+    table.page = Math.min(table.page, pages);
+    var start = (table.page - 1) * table.per, page = list.slice(start, start + table.per);
+    var tr = document.createElement("tr"), rk = document.createElement("th");
+    rk.className = "rank"; rk.textContent = "Rk"; tr.appendChild(rk);
+    cols.forEach(function (c) {
+      var th = document.createElement("th");
+      th.textContent = c.head; th.dataset.k = c.k;
+      if (c.title) th.title = c.title + ". Tap to sort.";
+      th.className = (c.cls || "").replace("name", "") + (c.k === table.key ? " sorted" + (table.asc ? " asc" : "") : "");
+      tr.appendChild(th);
+    });
+    head.appendChild(tr);
+    if (!page.length) {
+      var none = document.createElement("tr"), td = document.createElement("td");
+      none.className = "empty-row"; td.colSpan = cols.length + 1;
+      td.textContent = players ? "No players match these filters." : "No teams match these filters.";
+      none.appendChild(td); body.appendChild(none);
+    }
+    page.forEach(function (r, i) {
+      var row = document.createElement("tr");
+      if (r._hit) row.className = "hit";
+      var n = document.createElement("td");
+      n.className = "rank"; n.textContent = start + i + 1; row.appendChild(n);
+      cols.forEach(function (c) {
+        var td = document.createElement("td");
+        td.className = (c.cls || "") + (c.k === table.key && c.k !== "_score" ? " sorted" : "");
+        if (c.k === "name") {
+          var a = document.createElement("a");
+          a.href = pageOf(r); a.textContent = r.name;
+          td.appendChild(a);
+        } else td.textContent = cellText(r, c);
+        row.appendChild(td);
+      });
+      body.appendChild(row);
+    });
+    $("res-count").textContent = list.length.toLocaleString() + " " + (data.split ? (players ? whoLabel(data.kind, data.pos, true) : "team") + "-seasons" : players ? whoLabel(data.kind, data.pos, false) : "teams");
+    if (pages > 1 || list.length > 50) [$("res-pager-top"), $("res-pager")].forEach(function (box, bottom) { pager(box, list.length, pages, start, page.length, bottom); });
+    $("res-note").textContent = "Every point on the chart. Tap a column to sort; tap again to turn it round. Score: the average of the " +
+      (data.axes.z ? "three axis percentiles (depth included)" : "two axis percentiles") + ", lower-is-better stats (ERA, K% for hitters) turned round." +
+      (data.era ? " Era-adjusted: the axis values are season percentiles; filtered stats are the stats themselves." : "");
+  }
+  function pager(box, total, pages, start, count, bottom) {
+    var text = document.createElement("span");
+    text.className = "pager-count";
+    text.textContent = (start + 1).toLocaleString() + "\u2013" + (start + count).toLocaleString() + " of " + total.toLocaleString();
+    box.appendChild(text);
+    if (pages > 1) {
+      var nav = document.createElement("span"), prev = document.createElement("button"), at = document.createElement("span"), next = document.createElement("button");
+      nav.className = "pager-nav";
+      prev.type = next.type = "button";
+      prev.className = "btn" + (table.page > 1 ? "" : " off"); prev.textContent = "\u2039 Prev";
+      next.className = "btn" + (table.page < pages ? "" : " off"); next.textContent = "Next \u203a";
+      at.className = "pager-at"; at.textContent = "Page " + table.page + " of " + pages;
+      prev.addEventListener("click", function () { if (table.page > 1) { table.page--; renderResults(); if (bottom) $("results").scrollIntoView({ block: "start" }); } });
+      next.addEventListener("click", function () { if (table.page < pages) { table.page++; renderResults(); if (bottom) $("results").scrollIntoView({ block: "start" }); } });
+      nav.appendChild(prev); nav.appendChild(at); nav.appendChild(next); box.appendChild(nav);
+    }
+    if (bottom) {
+      var label = document.createElement("label"), sel = document.createElement("select");
+      label.className = "pager-per"; label.textContent = "Per page ";
+      [50, 100, 200, 500].forEach(function (n) { sel.appendChild(new Option(n, n)); });
+      sel.value = String(table.per);
+      sel.addEventListener("change", function () { table.per = +this.value; table.page = 1; renderResults(); });
+      label.appendChild(sel); box.appendChild(label);
+    }
+  }
+  $("res").tHead.addEventListener("click", function (event) {
+    var th = event.target.closest("th[data-k]");
+    if (!th) return;
+    var c = resultCols().filter(function (o) { return o.k === th.dataset.k; })[0];
+    if (!c) return;
+    if (table.key === c.k) table.asc = !table.asc;
+    else { table.key = c.k; table.asc = !!c.text; }   // numbers biggest first, names A to Z
+    table.page = 1;
+    renderResults(); renderSearch();
+  });
+
+  // ------------------------------------------------------------- show / hide criteria
+  // Remembered on this device; phones start with the criteria folded so the chart comes first.
+  (function () {
+    var button = $("criteria-toggle"), saved = null;
+    try { saved = localStorage.getItem("chart-criteria"); } catch (e) { /* private mode */ }
+    function set(open, remember) {
+      $("criteria").hidden = !open;
+      button.textContent = open ? "Hide criteria" : "Show criteria";
+      button.setAttribute("aria-expanded", open ? "true" : "false");
+      if (remember) try { localStorage.setItem("chart-criteria", open ? "open" : "closed"); } catch (e) { /* private mode */ }
+    }
+    set(saved ? saved === "open" : window.innerWidth >= 600, false);
+    button.addEventListener("click", function () { set($("criteria").hidden, true); });
+  })();
+  // Age quick picks: Any, Teens, 20s, 30s, 40s.
+  $("age-quick").addEventListener("click", function (event) {
+    var b = event.target.closest("[data-ages]");
+    if (!b) return;
+    var ends = b.dataset.ages.split(":");
+    state.age_min = ends[0]; state.age_max = ends[1];
+    syncControls(); load();
   });
 
   // -------------------------------------------------------------- wiring
@@ -1351,7 +1589,7 @@
     }
     state.view = v;
     if (!keepFind) { state.find = ""; state.picks = []; }
-    state.ranges = []; closeRange();   // 30 HR means nothing for a club: ranges belong to their view
+    state.ranges = [];   // 30 HR means nothing for a club: ranges belong to their view
     indexColumns();
     var ok = axes[0] && axes[1] && COLS[axes[0]] && COLS[axes[1]];
     state.x = ok ? axes[0] : DEFAULTS[key()][0];
@@ -1368,7 +1606,7 @@
     var v = event.target.dataset.v;
     if (!v || v === state.kind) return;
     state.kind = v; state.x = DEFAULTS[v][0]; state.y = DEFAULTS[v][1]; state.z = ""; state.pos = ""; state.min = "q";
-    state.ranges = []; closeRange();
+    state.ranges = [];
     fillStats(); syncControls(); load();
   });
   $("span").addEventListener("click", function (event) {
