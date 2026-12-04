@@ -502,6 +502,15 @@ sup.cov { color: var(--accent); font-size: 9px; margin-left: 1px; vertical-align
 .fchip button:hover { color: var(--text); background: rgba(255, 255, 255, 0.08); }
 .fchip-clear { padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--dim); font-size: 12px; cursor: pointer; }
 .fchip-clear:hover { color: var(--text); }
+/* Charts: stat ranges (chart.js). Chips as in Find; the text reopens the range. */
+.cranges { display: grid; gap: 6px; }
+.cranges > .btn { justify-self: start; height: 30px; font-size: 13px; }
+.fchip button.fchip-edit { width: auto; height: auto; padding: 0; border-radius: 0; font: inherit; color: inherit; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fchip button.fchip-edit:hover { background: none; text-decoration: underline; }
+.cr-form { display: grid; gap: 8px; padding: 10px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); }
+.cr-form .sp { width: 100%; }
+.cr-form input { width: 100%; min-width: 0; }
+.cr-form .sf-actions .btn { flex: 1; }
 .find-results {
   left: auto; right: 0; top: calc(100% + 4px); width: max(100%, min(320px, calc(100vw - 24px)));
   overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;

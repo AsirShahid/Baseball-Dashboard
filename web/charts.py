@@ -5,7 +5,7 @@ import numpy as np
 
 from pipeline import teams as T
 
-from . import db, queries
+from . import db, queries, ranges
 
 PRESETS = {
     "team": [
@@ -93,7 +93,7 @@ def chart_state(args) -> dict:
             "mean": args.get("mean", "1"), "min": args.get("min", "q"), "team": args.get("team", ""),
             "league": args.get("league", ""), "pos": args.get("pos", ""), "find": [v.strip() for v in args.getlist("find") if v.strip()],
             "age_min": args.get("age_min", ""), "age_max": args.get("age_max", ""),
-            "only": args.get("only", ""),
+            "only": args.get("only", ""), "f": args.get("f", ""),
             "labels": args.get("labels", "standouts")}
 
 
@@ -109,6 +109,37 @@ def _axis(view: str, kind: str, raw: str):
         k, stat = kind, raw
     col = queries.column(k, stat)
     return (k, stat, col) if col else None
+
+
+def chart_ranges(view: str, kind: str, raw) -> list[dict]:
+    """Stat ranges for a chart: ?f=HR:30:,K%::20 as on the tables (web/ranges.py), and on team
+    charts with the side first, bat:HR:200: or pit:ERA::3.5. A point stays when its value, as the
+    table shows it, is inside every range; either end may be empty. Bad parts are dropped, reversed
+    ends swapped, a stat named twice keeps the last; at most ranges.MAX. Each range gets a field
+    (f0, f1, ...) its values travel in, so the tooltip can show them."""
+    found: dict = {}
+    for part in (raw or "").split(","):
+        bits = part.strip().rsplit(":", 2)
+        got = _axis(view, kind, bits[0]) if len(bits) == 3 else None
+        if not got:
+            continue
+        lo, hi = ranges._number(bits[1]), ranges._number(bits[2])
+        if lo is None and hi is None:
+            continue
+        if lo is not None and hi is not None and lo > hi:
+            lo, hi = hi, lo
+        k, stat, col = got
+        key = f"{k}:{stat}" if view == "team" else stat
+        found.pop(key, None)
+        found[key] = {"key": key, "kind": k, "stat": stat, "column": col, "lo": lo, "hi": hi}
+    out = list(found.values())[-ranges.MAX:]
+    for i, r in enumerate(out):
+        r["field"] = f"f{i}"
+    return out
+
+
+def _in_ranges(row: dict, rngs: list) -> bool:
+    return all(ranges.passes({r["key"]: row.get(r["field"])}, r) for r in rngs)
 
 
 def _int(args, name, default, low, high):
@@ -141,7 +172,7 @@ def payload_key(args) -> tuple:
     """The cache key of a chart request. Trajectories draw on the season-by-season data, so path=1
     is the same request as split=season (turning Trajectories on must not compute it all again)."""
     keys = ("view", "kind", "x", "y", "z", "season", "to", "split", "era", "min", "team", "league", "pos",
-            "age_min", "age_max")
+            "age_min", "age_max", "f")
     items = {k: args.get(k, "") for k in keys}
     if args.get("path") == "1":
         items["split"] = "season"
@@ -164,6 +195,7 @@ def chart_payload(args) -> dict:
             axes[a] = got
     if "x" not in axes or "y" not in axes:
         return {"error": "Pick two stats."}
+    rngs = chart_ranges(view, kind, args.get("f"))
     # Which seasons each axis has data for (Statcast starts in 2015, and so on).
     have = {a: db.catalog(k).get(stat) for a, (k, stat, _c) in axes.items()}
     notes = []
@@ -181,12 +213,18 @@ def chart_payload(args) -> dict:
                       f"Only seasons at {text} count: each player's total over just those seasons."))
     seasons_list = [(s, s) for s in range(lo, hi + 1)] if (split or era) else [(lo, hi)]
     if view == "team":
-        rows = _team_rows(axes, seasons_list, args, era)
+        rows = _team_rows(axes, seasons_list, args, era, rngs)
     else:
-        rows = _player_rows(kind, axes, seasons_list, args, era)
+        rows = _player_rows(kind, axes, seasons_list, args, era, rngs)
     if era and not split and lo != hi and view == "team":
         rows = _combine_era(rows)
+    if rngs and era and not split and lo != hi:
+        # Era points are built season by season and then combined; a range is on the span's
+        # own totals (30 HR over the span, not in one season of it).
+        _span_range_values(view, kind, rows, rngs, lo, hi, args)
     rows = [r for r in rows if r["x"] is not None and r["y"] is not None and ("z" not in axes or r["z"] is not None)]
+    if rngs:
+        rows = [r for r in rows if _in_ranges(r, rngs)]
     if len(rows) > 20000:
         return {"error": f"That is {len(rows):,} points, more than the chart can draw well. "
                          "Narrow the seasons or raise the minimum."}
@@ -196,20 +234,26 @@ def chart_payload(args) -> dict:
                        if view == "team" else c["head"], "name": c["name"],
                        "fmt": "pctl" if era else c["fmt"], "better": c["better"], "rule": c["rule"]}
     fields = ["id", "name", "team", "season", "logo", "x", "y", "z", "w", "first", "last", "lg", "fids", "age"]
+    fields += [r["field"] for r in rngs]
     return {"view": view, "kind": kind, "lo": lo, "hi": hi, "split": split, "era": era,
             "pos": args.get("pos", "") if view == "player" else "",
             "axes": out_axes, "fields": fields,
             "rows": [[r.get(f) for f in fields] for r in rows], "count": len(rows),
             "label": queries.span_label(lo, hi), "notes": notes,
             "qualified": args.get("min", "q") == "q",
-            "need": _need_text(view, kind, lo, lo if split else hi, args, _rules(axes))}
+            "ranges": [{"key": r["key"], "field": r["field"], "fmt": r["column"]["fmt"], "name": r["column"]["name"],
+                        "label": ((("Hitting " if r["kind"] == "bat" else "Pitching ") if view == "team" else "")
+                                  + r["column"]["head"]), "lo": r["lo"], "hi": r["hi"]} for r in rngs],
+            "need": _need_text(view, kind, lo, lo if split else hi, args, _rules(axes, rngs))}
 
 
-def _rules(axes) -> set:
+def _rules(axes, rngs=()) -> set:
     """The qualifiers a player chart needs: one per axis that is a rate (each stat has its own,
     queries.RULES). A chart of counts alone still needs the usual one, or it would draw every
-    player who ever batted (24,168 points for bWAR against fWAR since 2000; NOTES.md, 2026-11-12)."""
-    return {c["rule"] for _k, _s, c in axes.values() if c["rule"]} or {"q"}
+    player who ever batted (24,168 points for bWAR against fWAR since 2000; NOTES.md, 2026-11-12).
+    A ranged rate stat adds its own, as on the tables (under Qualified it needs him qualified)."""
+    need = {c["rule"] for _k, _s, c in axes.values() if c["rule"]} or {"q"}
+    return need | {r["column"]["rule"] for r in rngs if r["column"]["rule"]}
 
 
 def _need_text(view, kind, lo, hi, args, rules):
@@ -230,18 +274,18 @@ def _clean(v):
     return None if v is None or (isinstance(v, float) and np.isnan(v)) else round(float(v), 5)
 
 
-def _player_rows(kind, axes, seasons_list, args, era):
+def _player_rows(kind, axes, seasons_list, args, era, rngs=()):
     """Points for the player view. With era on, every season is ranked against
     that season's qualified players, and the minimum is applied afterwards
     (per season when split, to the span's totals when combined)."""
     min_raw = args.get("min", "q")
     min_mode, min_value = ("q", 0) if min_raw == "q" else ("n", float(min_raw) if _num(min_raw) else 0)
-    stats = tuple(dict.fromkeys(s for _k, s, _c in axes.values()))
+    stats = tuple(dict.fromkeys([s for _k, s, _c in axes.values()] + [r["stat"] for r in rngs]))
     # "Qualified" is per stat: a dot needs the qualifier of every rate stat on an axis (FanGraphs'
     # 3.1 PA or 1 IP per team game, or Baseball Savant's lower one for Savant's own stats), as a
     # basketball dot needs each stat's minimum. Counts alone fall back to the first of them,
     # or bWAR against fWAR drew every hitter-season, pitchers batting included (24,168 since 2000).
-    rules = _rules(axes)
+    rules = _rules(axes, rngs)
     # Age filter: only the seasons in which he was that age count (a span adds up just those, so
     # "max 30" is each player's career through age 30). The era percentiles are still ranked
     # against every qualified player that season, whatever the filter shows.
@@ -283,6 +327,8 @@ def _player_rows(kind, axes, seasons_list, args, era):
                    "logo": queries.logo_url(l["team"], l.get("season")) if l["team"] != T.MULTI_TEAM else None}
             for a, (_k, stat, _c) in axes.items():
                 row[a] = _clean(l.get("_" + a) if era else l.get(stat))
+            for r in rngs:   # always the stat itself, never an era percentile
+                row[r["field"]] = _clean(l.get(r["stat"]))
             out.append(row)
     if era and not split and len(seasons_list) > 1:
         lo, hi = seasons_list[0][0], seasons_list[-1][1]
@@ -311,19 +357,28 @@ def _num(text):
         return False
 
 
-def _team_rows(axes, seasons_list, args, era):
+def _team_column(k: str, stat: str, lo: int, hi: int, league: str):
+    """(table, values) of one team stat over lo..hi. A club missing a season's bWAR has no total."""
+    t = db.table(queries.TEAM_KIND[k], lo, hi, (stat, "PA" if k == "bat" else "IP"), league)
+    col = t.cols[stat]
+    if stat == "bWAR" and hi > lo:
+        gaps = queries.team_gaps(k, lo, hi, league)
+        col = np.array([np.nan if queries.team_key(r) in gaps else v for r, v in zip(t.ident, col)])
+    return t, col
+
+
+def _team_rows(axes, seasons_list, args, era, rngs=()):
     league = args.get("league", "")
+    # The axes (era percentiles when era is on) and each ranged stat (always its own value).
+    wanted = [(a, k, stat, c, era) for a, (k, stat, c) in axes.items()]
+    wanted += [(r["field"], r["kind"], r["stat"], r["column"], False) for r in rngs]
     out = []
     for lo, hi in seasons_list:
         by_team: dict = {}
-        for a, (k, stat, c) in axes.items():
-            t = db.table(queries.TEAM_KIND[k], lo, hi, (stat, "PA" if k == "bat" else "IP"), league)
-            col = t.cols[stat]
-            if stat == "bWAR" and hi > lo:   # a club missing a season's bWAR has no total
-                gaps = queries.team_gaps(k, lo, hi, league)
-                col = np.array([np.nan if queries.team_key(r) in gaps else v for r, v in zip(t.ident, col)])
+        for a, k, stat, c, ranked in wanted:
+            t, col = _team_column(k, stat, lo, hi, league)
             pct = None
-            if era:   # each club against the clubs of its league group that season
+            if ranked:   # each club against the clubs of its league group that season
                 pct = np.full(len(col), np.nan)
                 group = np.array([T.league_group(r["team"], lo) for r in t.ident])
                 for g in set(group):
@@ -333,7 +388,7 @@ def _team_rows(axes, seasons_list, args, era):
                 key = r["teamid"] if lo != hi else r["team"]
                 row = by_team.setdefault(key, {"team": r["team"], "season": r.get("last") or lo,
                                                "first": r.get("first", lo), "last": r.get("last", hi)})
-                v = pct[i] if era else col[i]
+                v = col[i] if pct is None else pct[i]
                 row[a] = _clean(v)
                 if k == "bat":
                     row["w"] = _clean(t.cols["PA"][i])
@@ -345,8 +400,31 @@ def _team_rows(axes, seasons_list, args, era):
                         "lg": T.league_name(code, season),
                         "team": code, "season": lo if lo == hi else None, "first": row["first"],
                         "last": row["last"], "logo": queries.logo_url(code, season), "w": row.get("w"),
-                        **{a: row.get(a) for a in axes}})
+                        **{a: row.get(a) for a in axes}, **{r["field"]: row.get(r["field"]) for r in rngs}})
     return out
+
+
+def _span_range_values(view, kind, rows, rngs, lo, hi, args):
+    """Era-adjusted over a span, one point each: put the span's own totals of each ranged stat on
+    it (the combined point kept a single season's). Players by id, over the same league and ages;
+    clubs by their code over the seasons they had it (relocated clubs are separate points)."""
+    league = args.get("league", "")
+    if view == "player":
+        age = (_age_bound(args.get("age_min")), _age_bound(args.get("age_max")))
+        lines, _info = queries.lines_for(kind, lo, hi, tuple(r["stat"] for r in rngs), min_mode="n", min_value=0,
+                                         league=league, age=age)
+        by = {l["pid"]: l for l in lines}
+        for row in rows:
+            line = by.get(row["id"])
+            for r in rngs:
+                row[r["field"]] = _clean(line.get(r["stat"])) if line else None
+        return
+    for row in rows:
+        first, last = row.get("first") or lo, row.get("last") or hi
+        for r in rngs:
+            t, col = _team_column(r["kind"], r["stat"], first, last, league)
+            hit = [i for i, ident in enumerate(t.ident) if ident.get("team") == row["team"]]
+            row[r["field"]] = _clean(col[hit[0]]) if hit else None
 
 
 def _combine_era(rows):

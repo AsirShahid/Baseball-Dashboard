@@ -21,6 +21,24 @@
 </select>
 {%- endmacro %}
 
+{# The chart's stat ranges (chart.js, charts.chart_ranges): the tables' ?f=HR:30:, filtered by the server. #}
+{% macro chart_ranges() -%}
+<div class="cranges" id="c-ranges">
+  <div class="field"><span title="Keep only the points whose stat is inside a range, compared as the table shows the number (K% 25 means 25.0%, AVG .300, IP 150.1 is 150 1/3). Under Qualified a ranged rate stat also needs its own qualifier, as on the tables. Over a range of seasons it is the span's total; era-adjusted charts still compare the stat itself, not its percentile. Several ranges must all hold.">Stat ranges</span></div>
+  <div class="find-chips" id="c-range-chips" hidden></div>
+  <button type="button" class="btn small" id="c-range-add">+ Stat range</button>
+  <form class="cr-form" id="c-range-form" hidden>
+    <label class="field"><span>Stat</span><select id="c-range-stat" data-statpick aria-label="Stat for the range"></select></label>
+    <div class="pair">
+      <label class="field"><span>At least</span><input type="number" step="any" id="c-range-lo" placeholder="Any" autocomplete="off" inputmode="decimal"></label>
+      <label class="field"><span>At most</span><input type="number" step="any" id="c-range-hi" placeholder="Any" autocomplete="off" inputmode="decimal"></label>
+    </div>
+    <div class="sf-actions"><button class="btn primary" type="submit">Apply</button><button class="btn" type="button" id="c-range-cancel">Cancel</button></div>
+    <p class="sf-hint" id="c-range-hint" aria-live="polite"></p>
+  </form>
+</div>
+{%- endmacro %}
+
 {% macro span_picker(lo, hi) -%}
 <span class="spanpick" data-lo="{{ lo }}" data-hi="{{ hi }}" data-mode="{{ 'range' if lo != hi else 'one' }}"><span class="seg spanmode"><button type="button" data-set="one" class="{{ 'on' if lo == hi }}">Season</button><button type="button" data-set="range" class="{{ 'on' if lo != hi }}">Range</button></span><select data-end="first" aria-label="First season">{% for s in seasons %}<option value="{{ s }}"{{ ' selected' if s == lo }}>{{ s }}</option>{% endfor %}</select><span class="muted span-to">to</span>
 <select data-end="last" aria-label="Through season">{% for s in seasons %}<option value="{{ s }}"{{ ' selected' if s == hi }}>{{ s }}</option>{% endfor %}</select></span>

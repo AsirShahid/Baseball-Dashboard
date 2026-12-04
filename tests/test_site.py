@@ -1136,3 +1136,53 @@ def test_a_database_without_photos_still_shows_mlb_headshots(data_root, tmp_path
     old = create_app(tmp_path).test_client()
     html = page(old, f"/player/{TUCKER}")
     assert "img.mlbstatic.com" in html and "photo-credit" not in html
+
+
+# ---------- stat ranges on the chart (2026-12-03) ----------
+
+def _ids(rows):
+    return {(r["id"], r.get("season")) for r in rows}
+
+
+def test_chart_stat_range_matches_the_stat_on_an_axis(client):
+    """?f= on a chart keeps the same points as putting the stat on an axis and cutting by hand."""
+    got = _chart(client, view="player", kind="bat", x="wRC+", y="WAR", season=2024, f="HR:20:")
+    ref = _chart(client, view="player", kind="bat", x="HR", y="wRC+", season=2024)
+    assert got and _ids(got) == _ids(r for r in ref if r["x"] >= 20) != _ids(ref)
+    assert all(r["f0"] >= 20 for r in got)
+    # A percentage is typed as the table shows it (K% 20 = 20.0%); junk and reversed ends are fixed.
+    kp = _chart(client, view="player", kind="bat", x="wRC+", y="WAR", season=2024, f="nope:1:,K%:x:,K%::20")
+    ref = _chart(client, view="player", kind="bat", x="K%", y="wRC+", season=2024)
+    assert kp and _ids(kp) == _ids(r for r in ref if round(r["x"] * 100, 1) <= 20)
+    assert _ids(_chart(client, view="player", kind="bat", x="wRC+", y="WAR", season=2024, f="HR:30:20")) == \
+        _ids(_chart(client, view="player", kind="bat", x="wRC+", y="WAR", season=2024, f="HR:20:30"))
+    # Innings as box scores write them: 100.1 is 100 1/3.
+    ip = _chart(client, view="player", kind="pit", x="FIP", y="ERA", season=2024, min=0, f="IP:100.1:")
+    ref = _chart(client, view="player", kind="pit", x="IP", y="ERA", season=2024, min=0)
+    assert ip and _ids(ip) == _ids(r for r in ref if round(r["x"] * 3) / 3 >= 100 + 1 / 3 - 1e-9)
+
+
+def test_chart_stat_range_over_a_span_era_and_teams(client):
+    span = dict(view="player", kind="bat", x="wRC+", y="WAR", season=1955, to=2024, min=0)   # fixtures: 1955 and 2024 only
+    totals = {r["id"]: r["x"] for r in _chart(client, view="player", kind="bat", x="HR", y="PA", season=1955, to=2024, min=0)}
+    # Era-adjusted, combined: the axes stay percentiles; the range is on the span's HR total.
+    era = _chart(client, **span, era=1, f="HR:10:")
+    everyone = _chart(client, **span, era=1)
+    assert len(everyone) > len(era) > 0
+    assert {r["id"] for r in era} == {r["id"] for r in everyone if (totals.get(r["id"]) or 0) >= 10}
+    assert all(r["f0"] == totals[r["id"]] for r in era) and all(0 <= r["x"] <= 100 for r in era)
+    # Teams: the side goes first, and the label says it.
+    data = client.get("/api/chart?view=team&x=pit:ERA%2B&y=bat:wRC%2B&season=2024&f=bat:HR:200:").get_json()
+    teams = [dict(zip(data["fields"], r)) for r in data["rows"]]
+    ref = _chart(client, view="team", x="bat:HR", y="bat:wRC%2B".replace("%2B", "+"), season=2024)
+    assert {r["team"] for r in teams} == {r["team"] for r in ref if r["x"] >= 200}
+    assert data["ranges"] == [{"key": "bat:HR", "field": "f0", "fmt": data["ranges"][0]["fmt"], "name": data["ranges"][0]["name"],
+                               "label": "Hitting HR", "lo": 200.0, "hi": None}]
+    # The chart page keeps ?f= for the script and has the controls.
+    html = client.get("/chart?view=player&f=HR:30:").get_data(as_text=True)
+    assert '"f": "HR:30:"' in unescape(html) or '"f":"HR:30:"' in unescape(html)
+    for part in ('id="c-range-add"', 'id="c-range-form"', '<select id="c-range-stat" data-statpick'):
+        assert part in html
+    # The cache tells ranges apart.
+    from web import charts
+    assert charts.payload_key({"f": "HR:30:"}) != charts.payload_key({"f": "HR:20:"})

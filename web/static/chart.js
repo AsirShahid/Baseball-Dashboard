@@ -32,7 +32,8 @@
     logos: init.logos !== "0", mean: init.mean !== "0", min: init.min || "q",
     team: init.team || "", league: init.league || "", pos: init.pos || "",
     age_min: init.age_min || "", age_max: init.age_max || "",
-    find: "", picks: [].concat(init.find || []).map(function (v) { return String(v).trim(); }).filter(Boolean), labels: init.labels || "standouts", only: init.only === "1" && !!init.team
+    find: "", picks: [].concat(init.find || []).map(function (v) { return String(v).trim(); }).filter(Boolean), labels: init.labels || "standouts", only: init.only === "1" && !!init.team,
+    ranges: parseRanges(init.f)
   };
   var data = null, shown = [], pinned = null, hovered = null, loads = 0;
   // The Team menu's clubs: code -> {name, franchise id} (a player's rows carry franchise ids, fids).
@@ -109,6 +110,45 @@
       row["_p" + key] = better ? share : 1 - share;
     });
   }
+  // Stat ranges (?f=HR:30:,K%::20; team charts bat:HR:200:), the Players and Teams tables'
+  // parameter. The server keeps a point when its value, as the table shows it, is inside every
+  // range (charts.chart_ranges); this keeps the list, the chips and the form. At most 8.
+  function rangeNumber(text) {
+    text = String(text == null ? "" : text).trim();
+    if (!text) return null;
+    var v = Number(text);
+    return isFinite(v) ? v : null;
+  }
+  function parseRanges(raw) {
+    var found = [];
+    String(raw || "").split(",").forEach(function (part) {
+      var bits = part.trim().split(":");
+      if (bits.length < 3) return;
+      var hi = rangeNumber(bits.pop()), lo = rangeNumber(bits.pop()), k = bits.join(":");
+      if (!k || (lo === null && hi === null)) return;
+      if (lo !== null && hi !== null && lo > hi) { var t = lo; lo = hi; hi = t; }
+      found = found.filter(function (r) { return r.key !== k; });
+      found.push({ key: k, lo: lo, hi: hi });
+    });
+    return found.slice(-8);
+  }
+  function rangePart(r) { return r.key + ":" + (r.lo === null ? "" : r.lo) + ":" + (r.hi === null ? "" : r.hi); }
+  function rangeLabel(k) {
+    var c = COLS[k];
+    if (!c) return k;
+    var head = c[4] || c[0];
+    return state.view === "team" ? (k.indexOf("pit:") === 0 ? "Pitching " : "Hitting ") + head : head;
+  }
+  function rangeNum(v, k) {
+    var c = COLS[k];
+    return c && (c[2] === "avg" || c[2] === "p3") ? v.toFixed(3).replace(/^(-?)0\./, "$1.") : String(v);
+  }
+  function rangeText(r) {   // "HR \u2265 30", "K% \u2264 20", "ERA 2.5\u20133.5", as on the tables
+    var name = rangeLabel(r.key);
+    if (r.lo !== null && r.hi !== null) return name + " " + rangeNum(r.lo, r.key) + "\u2013" + rangeNum(r.hi, r.key);
+    if (r.lo !== null) return name + " \u2265 " + rangeNum(r.lo, r.key);
+    return name + " \u2264 " + rangeNum(r.hi, r.key);
+  }
   function key() { return state.view === "team" ? "team" : state.kind; }
   // "107 catchers", not "107 hitters", when the Position filter is on: the chart title line (and the
   // saved image's subtitle) must say who is on the chart.
@@ -162,6 +202,19 @@
       if (id === "z" ? state.z && !COLS[state.z] : !COLS[state[id]]) state[id] = id === "z" ? "" : DEFAULTS[key()][id === "x" ? 0 : 1];
       select.value = state[id];
     });
+    // The stat range picker: every stat the axes offer.
+    var pick = $("range-stat"), was = pick.value;
+    pick.textContent = "";
+    menu().forEach(function (g) {
+      var box = document.createElement("optgroup");
+      box.label = g[0];
+      g[1].forEach(function (c) {
+        var head = c[4] || c[0];
+        box.appendChild(new Option(head + (c[1] && c[1] !== head ? "  \u00b7  " + c[1] : ""), g[2] + c[0]));
+      });
+      pick.appendChild(box);
+    });
+    if (was && COLS[was]) pick.value = was;
     var presets = $("presets");
     presets.textContent = "";
     PRESETS[key()].forEach(function (p) {
@@ -223,7 +276,7 @@
       label.title = state.z ? "2D charts only (clear Depth to use it)" : label.dataset.title;
     });
     $("find").value = state.find; $("labels").value = state.labels; $("color").value = state.color;
-    renderChips();
+    renderChips(); renderRanges();
     $("mean").checked = state.mean; $("trend").checked = state.trend; $("logos").checked = state.logos;
   }
   function params(forUrl) {
@@ -247,6 +300,7 @@
       if (state.age_max) out.set("age_max", state.age_max);
     }
     if (state.league) out.set("league", state.league);
+    if (state.ranges.length) out.set("f", state.ranges.map(rangePart).join(","));
     if (forUrl) {
       // The Team menu highlights on the chart; the data stays the whole league, so it is not an API parameter.
       if (state.view === "player" && state.team) { out.set("team", state.team); if (state.only) out.set("only", "1"); }
@@ -260,7 +314,7 @@
     return out.toString();
   }
   function writeUrl() {
-    var text = params(true);
+    var text = params(true).replace(/%2C/g, ",").replace(/%3A/g, ":");
     history.replaceState(null, "", window.location.pathname + (text ? "?" + text : ""));
   }
 
@@ -278,6 +332,13 @@
         payload.fields.forEach(function (f, i) { row[f] = values[i]; });
         return row;
       });
+      // Only the ranges the server took (a stat this view lacks, from an old or hand-made link, goes).
+      var took = (payload.ranges || []).map(function (r) { return r.key; });
+      if (state.ranges.some(function (r) { return took.indexOf(r.key) === -1; })) {
+        state.ranges = state.ranges.filter(function (r) { return took.indexOf(r.key) !== -1; });
+        writeUrl();
+      }
+      renderRanges();
       pinned = null; hovered = null; tip.hidden = true;
       zoom = null; rot.zoom = 1;
       draw();
@@ -311,10 +372,14 @@
     svg.textContent = "";
     $("title").textContent = ay.label + " against " + ax.label + (az ? " and " + az.label : "") + (data.era ? " (season percentiles)" : "");
     var who = players ? whoLabel(data.kind, data.pos, false) : "teams";
+    // Stat ranges are named too: "41 hitters · HR ≥ 30 · 2024".
+    var rangeLine = (data.ranges || []).length ? state.ranges.map(rangeText).join(", ") : "";
     $("count").textContent = shown.length.toLocaleString() + " " + (data.split ? (players ? whoLabel(data.kind, data.pos, true) : "team") + "-seasons" : who) +
+      (rangeLine ? " \u00b7 " + rangeLine : "") +
       " \u00b7 " + data.label + (data.need ? " \u00b7 " + data.need : "") + (data.notes.length ? " \u00b7 " + data.notes.join(" ") : "");
     if (!shown.length) {
-      drawMessage(players ? "No players match. Lower the minimum or widen the filters." : "No teams match.");
+      drawMessage(rangeLine ? "Nothing matches. Widen or remove a stat range" + (players ? ", or lower the minimum." : ".")
+        : players ? "No players match. Lower the minimum or widen the filters." : "No teams match.");
       teamNote(players);
       return;
     }
@@ -967,6 +1032,10 @@
       var a = data.axes[k];
       if (a) tip.appendChild(line(a.label, show(r[k], a.fmt)));
     });
+    (data.ranges || []).forEach(function (g) {   // each ranged stat not already on an axis
+      var onAxis = ["x", "y", "z"].some(function (k) { return data.axes[k] && (data.view === "team" ? data.axes[k].kind + ":" : "") + data.axes[k].key === g.key; });
+      if (!onAxis) tip.appendChild(line(g.label, show(r[g.field], g.fmt)));
+    });
     if (data.view === "player" && r.age != null) tip.appendChild(line("Age", String(r.age)));
     if (data.view === "player" && r.w != null) tip.appendChild(line(data.kind === "pit" ? "IP" : "PA", show(r.w, data.kind === "pit" ? "ip" : "d0")));
     if (pin) {
@@ -1157,6 +1226,7 @@
     var a = data.axes, head = ["name", "team", "season", "first", "last", data.kind === "pit" && data.view === "player" ? "IP" : "PA"];
     if (data.view === "player") head.splice(2, 0, "age");
     ["x", "y", "z"].forEach(function (k) { if (a[k]) head.push(a[k].label + (data.era ? " (percentile)" : "")); });
+    (data.ranges || []).forEach(function (g) { head.push(g.label); });
     head.push("composite percentile");
     var lines = [head];
     // Rounded like the screen (FanGraphs' precision); percentages stay fractions, as FanGraphs exports them.
@@ -1174,6 +1244,7 @@
       var row = [r.name, r.team, r.season || "", r.first || "", r.last || "", round(r.w, unit)];
       if (data.view === "player") row.splice(2, 0, r.age == null ? "" : r.age);
       ["x", "y", "z"].forEach(function (k) { if (a[k]) row.push(round(r[k], a[k].fmt)); });
+      (data.ranges || []).forEach(function (g) { row.push(round(r[g.field], g.fmt)); });
       row.push(Math.round(r._score * 100));
       lines.push(row);
     });
@@ -1185,6 +1256,81 @@
     link.download = "baseball-" + (data.view === "player" ? data.kind : "teams") + "-" + data.lo + (data.hi !== data.lo ? "-" + data.hi : "") + ".csv";
     document.body.appendChild(link); link.click(); link.remove();
   }
+
+  // ------------------------------------------------------------- stat ranges
+  // Chips under "Stat ranges": the text reopens the range, the x drops it. "+ Stat range" opens the
+  // form; Apply adds the range (or replaces the one being changed, or another on the same stat).
+  var editing = null;
+  var RANGE_HINTS = {
+    pct1: "In percent, as the table shows it: 25 means 25.0%.",
+    avg: "As the table shows it: .300.",
+    p3: "As the table shows it: .550.",
+    ip: "Innings as box scores write them: 150.1 is 150 1/3.",
+    s0: "Negative numbers work: -5 for a minus.",
+    s1: "Negative numbers work: -2.5 for a minus."
+  };
+  function renderRanges() {
+    var box = $("range-chips");
+    box.textContent = "";
+    state.ranges.forEach(function (g) {
+      var chip = document.createElement("span"), edit = document.createElement("button"), x = document.createElement("button");
+      var text = rangeText(g);
+      chip.className = "fchip";
+      edit.type = "button"; edit.className = "fchip-edit"; edit.textContent = text; edit.title = "Change this range";
+      edit.addEventListener("click", function () { openRange(g); });
+      x.type = "button"; x.textContent = "\u00d7"; x.title = "Remove"; x.setAttribute("aria-label", "Remove " + text);
+      x.addEventListener("click", function () { setRanges(state.ranges.filter(function (o) { return o !== g; })); });
+      chip.appendChild(edit); chip.appendChild(x); box.appendChild(chip);
+    });
+    if (state.ranges.length > 1) {
+      var all = document.createElement("button");
+      all.type = "button"; all.className = "fchip-clear"; all.textContent = "Clear all";
+      all.addEventListener("click", function () { setRanges([]); });
+      box.appendChild(all);
+    }
+    box.hidden = !state.ranges.length;
+    $("range-add").hidden = !$("range-form").hidden || state.ranges.length >= 8;
+  }
+  function setRanges(list) { state.ranges = list; renderRanges(); load(); }   // the server filters
+  function rangeHint() {
+    var c = COLS[$("range-stat").value];
+    $("range-hint").textContent = c ? RANGE_HINTS[c[2]] || "" : "";
+  }
+  function openRange(g) {
+    editing = g || null;
+    var pick = $("range-stat"), usual = { bat: "HR", pit: "SO", team: "bat:HR" }[key()];
+    pick.value = g ? g.key : COLS[usual] ? usual : "";
+    if (pick.selectedIndex < 0) pick.selectedIndex = 0;
+    $("range-lo").value = g && g.lo !== null ? g.lo : "";
+    $("range-hi").value = g && g.hi !== null ? g.hi : "";
+    $("range-form").hidden = false;
+    renderRanges(); rangeHint();
+    if (window.matchMedia && window.matchMedia("(pointer: fine)").matches) $("range-lo").focus();
+  }
+  function closeRange() {
+    editing = null;
+    $("range-form").hidden = true;
+    renderRanges();
+  }
+  $("range-add").addEventListener("click", function () { openRange(null); });
+  $("range-cancel").addEventListener("click", closeRange);
+  $("range-stat").addEventListener("change", rangeHint);
+  $("range-form").addEventListener("keydown", function (event) { if (event.key === "Escape") closeRange(); });
+  $("range-form").addEventListener("submit", function (event) {
+    event.preventDefault();
+    var k = $("range-stat").value, lo = rangeNumber($("range-lo").value), hi = rangeNumber($("range-hi").value);
+    if (!COLS[k] || (lo === null && hi === null) || !$("range-lo").checkValidity() || !$("range-hi").checkValidity()) {
+      $("range-hint").textContent = "Type a number in At least, At most or both.";
+      return;
+    }
+    if (lo !== null && hi !== null && lo > hi) { var t = lo; lo = hi; hi = t; }
+    var list = state.ranges.filter(function (o) { return o.key !== k && o !== editing; });
+    list.push({ key: k, lo: lo, hi: hi });
+    editing = null;
+    $("range-form").hidden = true;
+    if ($("range-lo") === document.activeElement || $("range-hi") === document.activeElement) document.activeElement.blur();
+    setRanges(list.slice(-8));
+  });
 
   // -------------------------------------------------------------- wiring
   // Teams <-> Players keeps the stats on the axes: "K%" for hitters is "bat:K%" for teams. Both X and Y
@@ -1205,6 +1351,7 @@
     }
     state.view = v;
     if (!keepFind) { state.find = ""; state.picks = []; }
+    state.ranges = []; closeRange();   // 30 HR means nothing for a club: ranges belong to their view
     indexColumns();
     var ok = axes[0] && axes[1] && COLS[axes[0]] && COLS[axes[1]];
     state.x = ok ? axes[0] : DEFAULTS[key()][0];
@@ -1221,6 +1368,7 @@
     var v = event.target.dataset.v;
     if (!v || v === state.kind) return;
     state.kind = v; state.x = DEFAULTS[v][0]; state.y = DEFAULTS[v][1]; state.z = ""; state.pos = ""; state.min = "q";
+    state.ranges = []; closeRange();
     fillStats(); syncControls(); load();
   });
   $("span").addEventListener("click", function (event) {

@@ -35,6 +35,7 @@
       </div>
       <label class="check" id="c-only-row" title="Hide every player who is not on the highlighted team"><input type="checkbox" id="c-only"> Only show that team</label>
       <div class="find-note" id="c-team-note" hidden></div>
+      {{ m.chart_ranges() }}
       <label class="check" title="One point per season instead of one per span"><input type="checkbox" id="c-split"> Season by season</label>
       <label class="check" title="Connect each one's seasons in order: aging curves and rebuilds"><input type="checkbox" id="c-path"> Trajectories</label>
       <label class="check" title="Each value becomes its percentile that season (100 = best) among qualified players, or among all clubs, of the same league group: the AL and NL together, and every other league (Negro Leagues, Federal League, 19th-century leagues) on its own. Filters only hide points; they never change who a value is ranked against. Over a range of seasons, a point is the PA-weighted average (IP for pitchers) of its season percentiles."><input type="checkbox" id="c-era"> Era-adjusted (percentiles)</label>
