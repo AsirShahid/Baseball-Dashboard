@@ -840,3 +840,16 @@ chart; and click Teams while looking at, say, K% against Contact% and see those 
 - Deployed 2026-12-04 04:34:11 UTC (11:34 PM ET Dec 3), site container only. Rollback: `docker tag
   baseball-site:pre-stathead-20261203 baseball-site:latest`, then `docker compose up -d --no-deps
   --no-build baseball-dashboard` from `vps-infra/stacks/baseball-dashboard`.
+
+## Sort by on Players and Teams (2026-12-04)
+
+- Same control as basketball (see its NOTES): picker over `ranges.columns_for(kind)` (team view
+  without the duplicated Record group) plus Player/Team/Age or First season; Descending / Ascending.
+- `views._sort_column` adds a sort stat the view lacks as a column, so `player_table` computes it.
+  Qualifier rules still apply: sorting by K% puts hitters under 3.1 PA per team game last and greyed,
+  as a header tap does.
+- Tests: `test_sort_by_any_stat`; `pytest tests -q`: 125 passed. Playwright as basketball (K% lowest
+  first from Standard, HR across pages, ISO on Teams, header-tap sync on the one-page Teams table).
+- Deployed 2026-12-04 05:20:39 UTC (12:20 AM ET). Rollback: `docker tag baseball-site:pre-sortby-20261204
+  baseball-site:latest`, then `docker compose up -d --no-deps --no-build baseball-dashboard` from
+  `vps-infra/stacks/baseball-dashboard`.
