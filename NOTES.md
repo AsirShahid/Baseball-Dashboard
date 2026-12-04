@@ -820,3 +820,23 @@ chart; and click Teams while looking at, say, K% against Contact% and see those 
   image until it is next recreated; nothing it runs changed). Rollback: `docker tag
   baseball-site:pre-ranges-20261203 baseball-site:latest`, then `docker compose up -d --no-deps
   --no-build baseball-dashboard` from `vps-infra/stacks/baseball-dashboard`.
+
+## Charts laid out like a Stathead finder (2026-12-03)
+
+- Same layout as basketball (see its NOTES): Current search sentence ("For single seasons, hitters in
+  2025, qualified (502 PA per season), with **HR >= 30**, sorted by descending Score. fWAR against
+  wRC+: 32 hitters."), Show/Hide criteria, Search (Teams/Players, Hitters/Pitchers, seasons and eras as
+  quick picks), Chart (X, Y, Depth, presets, Era-adjusted), **Statistical filters** (Min PA/IP, then
+  stat >= / <= / = value rows), Team filters (highlight, league), **Biographical filters** (age quick
+  picks, position), Display; **Query results** table (name, season(s), age, team, PA/IP, axes,
+  filtered stats not on an axis, Score), sortable, 200 a page.
+- Rows on one stat make one `?f=` range; the server filters (charts.chart_ranges), so a change loads
+  again (typing waits 450 ms). The CSV keeps its FanGraphs-style format and follows the table's order.
+  A server error (too many points) shows in the search sentence.
+- Tests: chart test updated; `pytest tests -q`: 124 passed. Playwright at 1180 px on a candidate and
+  then the production container, 27 checks, each result compared with the same chart with the filtered
+  stat on an axis (HR >= 30: 32; 30-40 from two rows: 25; plus K% <= 20: 6; sort and CSV order; typing
+  pause; Pitchers clears; IP >= 150.1: 69; 20s quick pick; era span HR >= 200: 34; teams 200+ HR: 6).
+- Deployed 2026-12-04 04:34:11 UTC (11:34 PM ET Dec 3), site container only. Rollback: `docker tag
+  baseball-site:pre-stathead-20261203 baseball-site:latest`, then `docker compose up -d --no-deps
+  --no-build baseball-dashboard` from `vps-infra/stacks/baseball-dashboard`.
