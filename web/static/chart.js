@@ -63,8 +63,11 @@
   }
   // The Team menu's clubs: code -> {name, franchise id} (a player's rows carry franchise ids, fids).
   var TEAMS = {};
+  // Leagues and divisions in the same menu (data-group): a dot carries the ones he played in (lgs).
+  var GROUPS = {};
   Array.prototype.forEach.call($("team").options, function (o) {
-    if (o.value) TEAMS[o.value] = { name: o.textContent, fid: o.dataset.fid ? +o.dataset.fid : null };
+    if (o.value && o.hasAttribute("data-group")) GROUPS[o.value] = o.textContent;
+    else if (o.value) TEAMS[o.value] = { name: o.textContent, fid: o.dataset.fid ? +o.dataset.fid : null };
   });
   // Team charts: players whose name matches Find, and the clubs they played for.
   var clubCache = {}, typedFetch = null;   // a name -> the clubs he played for, from /api/chart/find
@@ -456,10 +459,11 @@
   // Did he play for the highlighted club in the seasons shown? By franchise (rows carry fids), else by
   // the code on his line (an old link to a club the menu no longer lists).
   function teamHas(r) {
+    if (GROUPS[state.team]) return !!r.lgs && r.lgs.indexOf(state.team) !== -1;   // a league or division
     var t = TEAMS[state.team];
     return t && t.fid != null ? !!r.fids && r.fids.indexOf(t.fid) !== -1 : r.team === state.team;
   }
-  function teamLabel() { return TEAMS[state.team] ? TEAMS[state.team].name : state.team; }
+  function teamLabel() { return GROUPS[state.team] || (TEAMS[state.team] ? TEAMS[state.team].name : state.team); }
   // One line under the menu: how many players are lit, or why none are.
   function teamNote(players) {
     var note = $("team-note");
@@ -468,9 +472,18 @@
     var unit = data.split ? whoLabel(data.kind, data.pos, true) + "-seasons" : who;
     var lit = shown.filter(teamHas);
     var lost = !data.axes.z && lit.length && !lit.some(function (r) { return r._in !== false; });
-    note.textContent = rows ? teamLabel() + ": " + rows.toLocaleString() + " of " + data.rows.length.toLocaleString() + " " + unit + "." +
-        (lost ? " Outside the zoomed area: tap Reset." : "")
+    var t = TEAMS[state.team], span = data.lo === data.hi ? String(data.lo) : data.lo + "\u2013" + data.hi;
+    // A club outside the chosen league (the Red Sox on an NL chart): the data has none of its play.
+    var away = state.league && data.league_fids && t && t.fid != null && data.league_fids.indexOf(t.fid) === -1;
+    // A league or division the filter leaves out (the AL on an NL-only chart).
+    var outside = GROUPS[state.team] && state.league && !rows;
+    note.textContent = outside ? "The chart counts " + state.league + " play only. Set Count play in to All of MLB to light the " + teamLabel() + "'s " + who + "."
+      : away ? "The " + teamLabel() + " did not play in the " + state.league + " in " + span + ". Set Count play in to All of MLB or the " +
+        (state.league.slice(0, 2) === "NL" ? "AL" : "NL") + " to light their " + who + "."
+      : rows ? teamLabel() + ": " + rows.toLocaleString() + " of " + data.rows.length.toLocaleString() + " " + unit +
+        (state.league ? " (" + state.league + " play only)" : "") + "." + (lost ? " Outside the zoomed area: tap Reset." : "")
       : "No " + teamLabel() + " " + who + " on this chart. The minimum, position or league may leave them out.";
+    if (away || outside) { note.hidden = false; return; }
     if (rows && state.min === "q") note.textContent += " Qualified " + who + " only: lower Min " + (data.kind === "pit" ? "IP" : "PA") + " for more.";
     note.hidden = false;
   }

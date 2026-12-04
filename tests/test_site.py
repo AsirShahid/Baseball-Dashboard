@@ -1140,6 +1140,38 @@ def test_chart_career_year_over_a_span(client):
     assert any("from his 1st season to his 3rd, in his rookie season (AL/NL)" in n for n in note)
 
 
+def test_team_highlight_follows_the_league(client, app):
+    """With League set, a player lights only for clubs he played for in that league (the data counts
+    only play in it): an NL chart never lights anyone for an AL club, and league_fids lists the clubs
+    in the league so the note can say when a pick never played in it."""
+    from web import queries
+    from pipeline import teams as T
+    base = dict(view="player", kind="bat", x="HR", y="PA", season=2024, min=0)
+    with app.app_context():
+        clubs = queries.team_seasons(2024)
+        al = {r["teamid"] for code, r in clubs.items() if T.in_league(code, 2024, "AL")}
+        nl = {r["teamid"] for code, r in clubs.items() if T.in_league(code, 2024, "NL")}
+    assert al and nl and not al & nl
+    everyone = _chart(client, **base)
+    assert any(set(r["fids"]) & al and set(r["fids"]) & nl for r in everyone)   # traded across leagues
+    for league, mine, other in (("AL", al, nl), ("NL", nl, al)):
+        data = client.get("/api/chart?view=player&kind=bat&x=HR&y=PA&season=2024&min=0&league=" + league).get_json()
+        rows = [dict(zip(data["fields"], r)) for r in data["rows"]]
+        assert rows and all(set(r["fids"]) <= mine for r in rows), league
+        assert set(data["league_fids"]) == mine
+    assert client.get("/api/chart?view=player&kind=bat&x=HR&y=PA&season=2024&min=0").get_json()["league_fids"] is None
+    # Each dot names the leagues and divisions he played in (Highlight: American League, AL East, ...),
+    # following Count play in the same way.
+    for r in everyone:
+        assert r["lgs"] and set(r["lgs"]) <= {"AL", "NL", "AL East", "AL Central", "AL West", "NL East", "NL Central", "NL West"}
+        assert ("AL" in r["lgs"]) == bool(set(r["fids"]) & al) and ("NL" in r["lgs"]) == bool(set(r["fids"]) & nl)
+    nl_only = _chart(client, **base, league="NL")
+    assert all(set(r["lgs"]) <= {"NL", "NL East", "NL Central", "NL West"} for r in nl_only)
+    html = client.get("/chart?view=player").get_data(as_text=True)
+    assert '<option value="AL" data-group>American League</option>' in html and '<option value="AL East" data-group>' in html
+    assert '>Count play in</label>' in html and '<option value="NL">NL only</option>' in html
+
+
 def test_trajectories_reuse_the_season_by_season_data(client):
     from web import charts
     split = dict(view="player", kind="bat", x="OPS", y="WAR", season=1955, to=2024, split="season")

@@ -36,10 +36,13 @@
       </section>
       <section class="card crit" data-sec="team">
         <h3>Team filters</h3>
-        <div class="crow" data-only="player"><label class="clabel" for="c-team" title="Lights up one club's players; every other player stays on the chart, faded. A player counts for each club he played for in the seasons shown (Expos seasons count for the Nationals).">Highlight team</label><div class="cctl ctl-col"><select id="c-team"><option value="">None</option>{% for code, name, fid in teams_now %}<option value="{{ code }}" data-fid="{{ fid }}">{{ name }}</option>{% endfor %}</select>
-          <label class="check" id="c-only-row" title="Hide every player who is not on the highlighted team"><input type="checkbox" id="c-only"> Only show that team</label>
+        <div class="crow" data-only="player"><label class="clabel" for="c-team" title="Lights up one club's, league's or division's players; every other player stays on the chart, faded. A player counts for each club, league and division he played in during the seasons shown (Expos seasons count for the Nationals; Astros seasons to 2012 for the NL).">Highlight</label><div class="cctl ctl-col"><select id="c-team"><option value="">None</option>
+            <optgroup label="Leagues"><option value="AL" data-group>American League</option><option value="NL" data-group>National League</option></optgroup>
+            <optgroup label="Divisions">{% for d in ("AL East", "AL Central", "AL West", "NL East", "NL Central", "NL West") %}<option value="{{ d }}" data-group>{{ d }}</option>{% endfor %}</optgroup>
+            <optgroup label="Teams">{% for code, name, fid in teams_now %}<option value="{{ code }}" data-fid="{{ fid }}">{{ name }}</option>{% endfor %}</optgroup></select>
+          <label class="check" id="c-only-row" title="Hide every player the highlight does not light"><input type="checkbox" id="c-only"> Only show those players</label>
           <div class="find-note" id="c-team-note" hidden></div></div></div>
-        <div class="crow"><label class="clabel" for="c-league">League</label><div class="cctl"><select id="c-league"><option value="">MLB</option><option>AL</option><option>NL</option><option>AL East</option><option>AL Central</option><option>AL West</option><option>NL East</option><option>NL Central</option><option>NL West</option></select></div></div>
+        <div class="crow"><label class="clabel" for="c-league" title="A filter: counts only play in that league or division, so the chart and its stats are that league's alone (a player traded from the Red Sox to the Giants shows only his Giants line on an NL chart). To light a league's players with everyone else still on the chart, use Highlight.">Count play in</label><div class="cctl"><select id="c-league"><option value="">All of MLB</option><option value="AL">AL only</option><option value="NL">NL only</option>{% for d in ("AL East", "AL Central", "AL West", "NL East", "NL Central", "NL West") %}<option value="{{ d }}">{{ d }} only</option>{% endfor %}</select></div></div>
       </section>
     </div>
     <div class="ccol ccol-b">

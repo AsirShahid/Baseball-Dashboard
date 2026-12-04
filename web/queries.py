@@ -734,15 +734,48 @@ def chart_find(text: str, lo: int, hi: int, limit: int = 5) -> list[dict]:
 
 
 @db.cached
-def club_fids(kind: str, lo: int, hi: int) -> dict:
+def club_ties(kind: str, lo: int, hi: int, league: str = "") -> tuple[dict, dict]:
+    """(club_fids, club_groups) in one pass: pid -> franchise ids, and pid -> the leagues and
+    divisions he played in (AL, NL, AL East, ...), for the Team highlight's clubs, leagues and
+    divisions. Both follow the League filter as club_fids does."""
+    fids: dict = {}
+    groups: dict = {}
+    for r in db.rows("SELECT pid, team, season, teamid FROM rows WHERE kind IN (?, ?) AND season BETWEEN ? AND ? "
+                     "AND team != ?", kind, "s" + kind, lo, hi, T.MULTI_TEAM):
+        if league and not T.in_league(r["team"], r["season"], league):
+            continue
+        if r["teamid"] is not None:
+            fids.setdefault(r["pid"], set()).add(r["teamid"])
+        mine = groups.setdefault(r["pid"], set())
+        for g in (T.league(r["team"], r["season"]), T.division(r["team"], r["season"])):
+            if g:
+                mine.add(g)
+    return ({pid: sorted(ids) for pid, ids in fids.items()},
+            {pid: sorted(g) for pid, g in groups.items() if g})
+
+
+def club_fids(kind: str, lo: int, hi: int, league: str = "") -> dict:
     """pid -> sorted franchise ids of every club he played for in lo..hi, a traded player's stints
     included (his season row says only \"- - -\"). The chart's Team highlight reads it, by franchise
-    so an Expos season counts for the Nationals (NOTES.md, 2026-11-29)."""
+    so an Expos season counts for the Nationals (NOTES.md, 2026-11-29).
+
+    With a league (AL or NL), only his clubs in that league that season count, as the chart's data
+    counts only play in it: an NL chart never lights a player for the Red Sox, and the Astros light
+    for their NL seasons (to 2012) only."""
     out: dict = {}
-    for r in db.rows("SELECT pid, teamid FROM rows WHERE kind IN (?, ?) AND season BETWEEN ? AND ? "
+    for r in db.rows("SELECT pid, team, season, teamid FROM rows WHERE kind IN (?, ?) AND season BETWEEN ? AND ? "
                      "AND team != ? AND teamid IS NOT NULL", kind, "s" + kind, lo, hi, T.MULTI_TEAM):
+        if league and not T.in_league(r["team"], r["season"], league):
+            continue
         out.setdefault(r["pid"], set()).add(r["teamid"])
     return {pid: sorted(ids) for pid, ids in out.items()}
+
+
+def league_fids(lo: int, hi: int, league: str) -> list:
+    """Franchise ids of the clubs that played in a league (AL or NL) in some season of lo..hi."""
+    return sorted({r["teamid"] for r in db.rows("SELECT team, season, teamid FROM team_seasons WHERE season BETWEEN ? AND ? "
+                                                "AND teamid IS NOT NULL", lo, hi)
+                   if T.in_league(r["team"], r["season"], league)})
 
 
 def logo_url(code, season=None):
