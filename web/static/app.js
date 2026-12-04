@@ -30,6 +30,16 @@
     });
   });
 
+  // Back and Forward (Safari's back-forward cache or restored form state) can show a page
+  // with a menu still on the value picked just before leaving it, so the menu disagrees
+  // with the page. The server marks each menu's value (<option selected>): put it back.
+  window.addEventListener("pageshow", function () {
+    document.querySelectorAll("select[data-nav], .spanpick select").forEach(function (select) {
+      var server = Array.prototype.find.call(select.options, function (o) { return o.defaultSelected; });
+      if (server && !server.selected) server.selected = true;
+    });
+  });
+
   // Season or range (.spanpick: ?season=&to=). Season shows one menu: a pick shows that
   // season. Range shows both ends: changing one keeps the other, and only a pick past it
   // moves it along. Range on a single season shows the second menu, then either end is picked.
