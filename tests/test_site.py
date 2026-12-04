@@ -986,6 +986,32 @@ def test_stat_ranges_on_teams(client, app):
 
 
 
+def test_sort_by_any_stat(client, app):
+    """Stathead's Sort By: ?sort= takes any stat in the catalog; one the view lacks joins as a column
+    and sorts every page its own way round (K% lowest first for hitters); ?dir= turns it."""
+    from web import queries, ranges
+    with app.app_context():
+        lines = queries.player_table("bat", 2024, 2024, "standard", "n", 200, "", "", "", "K%",
+                                     cols=queries.columns("bat", "standard") + [ranges.columns_for("bat")["K%"]])[0]
+    # K% counts for qualified hitters only: one short of 3.1 PA a team game is greyed and sorts last.
+    k = {str(l["pid"]): None if "q" in l["fails"] else l.get("K%") for l in lines}
+
+    def order(html):                                  # player ids, top to bottom (one plink a row)
+        return re.findall(r'class="plink" href="/player/([^"]+)"', html[html.index('<tr data-name="'):])
+
+    html = page(client, "/players?season=2024&min=200&sort=K%25")
+    ids = order(html)
+    assert len(ids) == rows(html) == len(k) > 300 and '<th data-key="K%"' in html
+    known = [k[i] for i in ids if k.get(i) is not None]
+    assert known == sorted(known) and [k.get(i) for i in ids[:len(known)]] == known
+    assert 'id="sortby"' in html and '<option value="K%" selected>' in html
+    known = [k[i] for i in order(page(client, "/players?season=2024&min=200&sort=K%25&dir=desc")) if k.get(i) is not None]
+    assert known == sorted(known, reverse=True)
+    assert page(client, "/players?season=2024&min=0&sort=HR").count('<th data-key="HR"') == 1
+    html = page(client, "/teams?season=2024&sort=ISO")
+    assert html.count('<th data-key="ISO"') == 1 and '<option value="ISO" selected>' in html
+
+
 def test_long_tables_come_a_page_at_a_time(client, app):
     """200 rows a page by default (?per=), Prev/Next; sorting and Find cover every page."""
     from web import queries

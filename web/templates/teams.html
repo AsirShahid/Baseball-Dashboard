@@ -14,6 +14,7 @@
   <span class="count"><span id="shown">{{ '{:,}'.format(pg.total) }}</span> teams</span>
 </div>
 {{ m.stat_ranges(filters, filter_groups, filter_default) }}
+{{ m.sort_by(filter_groups, sort, asc, sort_extras) }}
 {% if pg.pages > 1 %}{{ m.pager(pg, 'teams', top=True) }}{% endif %}
 <div class="table-wrap">
 <table class="stats sortable" id="teams"{% if pg.pages > 1 %} data-server-sort{% endif %}>

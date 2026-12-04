@@ -107,6 +107,7 @@ def players():
     pos = request.args.get("pos", "")
     # Stat ranges (?f=HR:30:,K%::20): ranges.py; a stat the view lacks becomes a column.
     filters, cols = ranges.apply(request.args.get("f"), kind, queries.columns(kind, mode))
+    cols = _sort_column(cols, ranges.columns_for(kind))
     keep = (lambda line: all(ranges.passes(line, flt, min_mode == "q") for flt in filters)) if filters else None
     lines, cols, sort, info = queries.player_table(kind, lo, hi, mode, min_mode, min_value, team, league,
                                                    pos, request.args.get("sort", ""), cols=cols, keep=keep)
@@ -132,7 +133,17 @@ def players():
                            positions=queries.POSITIONS if kind == "bat" else queries.ROLES, clubs=clubs,
                            kinds=KINDS, lg=queries.league_range(kind, lo, hi, tuple(c["key"] for c in cols), league),
                            filters=filters, filter_groups=ranges.groups_for(kind),
-                           filter_default=sort if sort in ranges.columns_for(kind) else "WAR")
+                           filter_default=sort if sort in ranges.columns_for(kind) else "WAR",
+                           sort_extras=[("name", "Player"), ("team", "Team"), ("age", "Age") if lo == hi else ("first", "First season")])
+
+
+def _sort_column(cols: list[dict], known: dict) -> list[dict]:
+    """Sort by (?sort=, Stathead's "Sort By"): any stat in the catalog, not only the view's own. One
+    the view lacks joins the table as a column, as a stat range's does (ranges.apply)."""
+    asked = request.args.get("sort", "")
+    if asked in known and not any(c["key"] == asked for c in cols):
+        cols = cols + [known[asked]]
+    return cols
 
 
 @bp.route("/teams")
@@ -142,6 +153,7 @@ def teams():
     mode = _choice("mode", queries.TEAM_MODES[kind], "standard")
     league = _choice("league", ("", "AL", "NL"), "")
     filters, cols = ranges.apply(request.args.get("f"), kind, queries.columns(kind, mode), team=True)
+    cols = _sort_column(cols, {k: c for k, c in ranges.columns_for(kind, team=True).items() if c.get("group") != "record"})
     keep = (lambda line: all(ranges.passes(line, flt) for flt in filters)) if filters else None
     lines, cols, sort = queries.team_table(kind, lo, hi, mode, league, request.args.get("sort", ""),
                                            cols=cols, keep=keep)
@@ -157,7 +169,8 @@ def teams():
                            league=league, kinds=KINDS,
                            lg=queries.team_league_row(kind, lo, hi, tuple(c["key"] for c in cols), league),
                            filters=filters, filter_groups=ranges.groups_for(kind, team=True),
-                           filter_default=sort if sort in ranges.columns_for(kind, team=True) else "WAR")
+                           filter_default=sort if sort in ranges.columns_for(kind, team=True) else "WAR",
+                           sort_extras=[("name", "Team")])
 
 
 _LADDER = [*range(20, 251, 10), *range(300, 1001, 50), *range(1500, 10001, 500)]

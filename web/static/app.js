@@ -98,6 +98,7 @@
           return;
         }
         sortTable(table, index, dir, cell.dataset.type === "text");
+        syncSortBy(cell.dataset.key, dir);
         Array.prototype.forEach.call(head.cells, function (other) {
           other.classList.remove("sorted", "asc");
         });
@@ -263,6 +264,32 @@
     });
     input.addEventListener("blur", function () { setTimeout(close, 120); });
   });
+
+  // Sort by (Stathead's "Sort By", _macros.sort_by): a picked stat sorts its own way round (best
+  // first, as a header tap does); Descending / Ascending are plain links.
+  var sortPick = document.querySelector("#sortby select");
+  if (sortPick) sortPick.addEventListener("change", function () {
+    var url = setParam("sort", this.value);
+    url.searchParams.delete("dir");
+    url.searchParams.delete("page");
+    window.location.href = url.pathname + url.search.replace(/%2C/g, ",").replace(/%3A/g, ":");
+  });
+  // A header tap on a one-page table sorts here, without a load: the picker, the order links and the
+  // address follow it, so Descending / Ascending and a shared link keep that column.
+  function syncSortBy(key, dir) {
+    if (!sortPick || !document.querySelector("#sortby option[value=\"" + key + "\"]")) return;
+    sortPick.value = key;   // StatPick redraws on a set
+    var url = setParam("sort", key);
+    url.searchParams.set("dir", dir);
+    history.replaceState(null, "", url.pathname + url.search.replace(/%2C/g, ",").replace(/%3A/g, ":"));
+    document.querySelectorAll("#sortby .seg a").forEach(function (a, i) {
+      var to = setParam("sort", key);
+      to.searchParams.set("dir", i ? "asc" : "desc");
+      to.searchParams.delete("page");
+      a.href = to.pathname + to.search.replace(/%2C/g, ",").replace(/%3A/g, ":");
+      a.classList.toggle("on", (i ? "asc" : "desc") === dir);
+    });
+  }
 
   // Players and Teams: stat ranges (?f=HR:30:,K%::20), as on basketball.asir.dev. The server filters the table; this
   // opens the form (a chip opens its own range) and writes the parameter.

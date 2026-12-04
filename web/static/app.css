@@ -502,6 +502,12 @@ sup.cov { color: var(--accent); font-size: 9px; margin-left: 1px; vertical-align
 .fchip button:hover { color: var(--text); background: rgba(255, 255, 255, 0.08); }
 .fchip-clear { padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--dim); font-size: 12px; cursor: pointer; }
 .fchip-clear:hover { color: var(--text); }
+/* Players and Teams: Stathead's "Sort By" (_macros.sort_by). */
+.sortby { margin: 2px 0 8px; gap: 8px; }
+.sortby .sb-label { color: var(--muted); font-size: 12px; font-weight: 600; }
+.sortby .sb-stat { display: inline-flex; width: min(320px, 100%); }
+.sortby .sb-stat .sp { width: 100%; }
+@media (max-width: 600px) { .sortby .sb-stat { flex: 1 1 200px; width: auto; } }
 /* ---------- charts, laid out like a Stathead finder (chart.html, chart.js) ---------- */
 .finder { display: grid; gap: 14px; }
 .finder .current { padding: 12px 16px; }

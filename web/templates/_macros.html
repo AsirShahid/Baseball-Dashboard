@@ -44,6 +44,19 @@
 </section>
 {%- endmacro %}
 
+{# Stathead's "Sort By": any stat in a searchable picker (one the view lacks joins the table as a
+   column), Descending or Ascending. A pick sorts that stat best first (app.js); ?sort=&dir= as a header tap. #}
+{% macro sort_by(groups, sort, asc, extras) -%}
+<div class="toolbar sortby" id="sortby">
+  <span class="sb-label">Sort by</span>
+  <span class="sb-stat"><select data-statpick aria-label="Sort by">
+    <optgroup label="Name">{% for key, label in extras %}<option value="{{ key }}"{{ ' selected' if key == sort }}>{{ label }}</option>{% endfor %}</optgroup>
+    {% for title, group in groups %}<optgroup label="{{ title }}">{% for c in group %}<option value="{{ c.key }}"{{ ' selected' if c.key == sort }}>{{ c.label or c.head }} · {{ c.name }}</option>{% endfor %}</optgroup>{% endfor %}
+  </select></span>
+  <div class="seg" role="group" aria-label="Order"><a class="{{ 'on' if not asc }}" href="{{ url_with(dir='desc', page=None) }}" rel="nofollow">Descending</a><a class="{{ 'on' if asc }}" href="{{ url_with(dir='asc', page=None) }}" rel="nofollow">Ascending</a></div>
+</div>
+{%- endmacro %}
+
 {% macro span_picker(lo, hi) -%}
 <span class="spanpick" data-lo="{{ lo }}" data-hi="{{ hi }}" data-mode="{{ 'range' if lo != hi else 'one' }}"><span class="seg spanmode"><button type="button" data-set="one" class="{{ 'on' if lo == hi }}">Season</button><button type="button" data-set="range" class="{{ 'on' if lo != hi }}">Range</button></span><select data-end="first" aria-label="First season">{% for s in seasons %}<option value="{{ s }}"{{ ' selected' if s == lo }}>{{ s }}</option>{% endfor %}</select><span class="muted span-to">to</span>
 <select data-end="last" aria-label="Through season">{% for s in seasons %}<option value="{{ s }}"{{ ' selected' if s == hi }}>{{ s }}</option>{% endfor %}</select></span>

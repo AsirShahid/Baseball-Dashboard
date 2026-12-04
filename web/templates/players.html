@@ -25,6 +25,7 @@
   <span class="count"><span id="shown">{{ '{:,}'.format(pg.total) }}</span> players</span>
 </div>
 {{ m.stat_ranges(filters, filter_groups, filter_default) }}
+{{ m.sort_by(filter_groups, sort, asc, sort_extras) }}
 <p class="sub hint">{% set rs = info.rules.get('s') %}{% set rq = info.rules.get('q') %}{% if min_mode == 'q' %}Qualified{% if lo != hi %} over {{ lo }}&ndash;{{ hi }}{% endif %}: {% if rs and not rq %}{{ '{:,}'.format(rs.need|int) }}+ {{ rs.unit }}{% if lo == hi %} (Savant's {{ '2.1' if kind == 'bat' else '1.25' }} per team game){% else %} total{% endif %}{% elif rs %}{{ '{:,}'.format(rs.need|int) }}+ {{ rs.unit }} for Savant's stats, {{ '{:,}'.format(info.need|int) }}+ {{ info.unit }} for the rest{% if lo != hi %}, as totals over the span{% endif %}{% else %}{{ '{:,}'.format(info.need|int) }}+ {{ info.unit }}{% if lo == hi %} ({{ '3.1 per team game' if kind == 'bat' else '1 per team game' }}){% else %} total{% endif %}{% endif %}.{% else %}At least {{ '{:,}'.format(min_value) }} {{ info.unit }}{% if lo != hi %} over {{ lo }}&ndash;{{ hi }}{% endif %}.{% endif %} {{ '{:,}'.format(pg.total) }} players.</p>
 {{ m.pager(pg, 'players', top=True) }}
 <div class="table-wrap">
