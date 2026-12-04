@@ -867,3 +867,26 @@ chart; and click Teams while looking at, say, K% against Contact% and see those 
 - Deployed 2026-12-04 11:38 UTC. Rollback: `docker tag baseball-site:pre-backrestore-20261204
   baseball-site:latest`, then `docker compose up -d --no-deps --no-build baseball-dashboard` from
   `vps-infra/stacks/baseball-dashboard`.
+
+## Charts: stacked criteria columns, Career year and Rookie status (2026-12-04)
+
+- Layout as basketball (see its NOTES): three `.ccol` columns, two under 1100 px, one under 700 px.
+- Career year: every season he batted or pitched in the data (Negro Leagues and 19th-century majors
+  included), `db.career_seasons` / `career_year` / `in_years`; ends as on basketball (1 first, -1 last).
+- Rookie status, Stathead's standard (read from its Status Filters note): the season he passed more
+  than 130 AB or 50 IP since 1971, 90 AB or 45 IP before (applied back to 1871). Stathead also uses
+  45 days of service time (data from 2009); this data has no service time, so a player who lost
+  rookie status on days alone shows a later season. `db.rookie_seasons` -> (all majors, AL/NL); a
+  traded player's AL/NL share comes from his stints. `rookie=1` AL/NL (Jackie Robinson 1947), `mlb`
+  all majors (Robinson 1945, Kansas City), `0` after the AL/NL rookie season. Checked on the real
+  data: Trout 2012 (123 AB in 2011), Mays 1951, Doby 1943 / 1948, Paige 1927 / 1948, Judge 2017,
+  Gunnar Henderson 2023. First call takes 1.7 s per worker (cached per database version).
+- `age` passed through db.table / queries.lines_for is now the whole Biographical set
+  (age min, age max, career year from, to, rookie); `db.keeps` tests one player-season.
+  Single-season dots carry `yr`; the results table gets a Yr column with a career filter on.
+- Tests: `test_rookie_rule` (pure rule: Trout, Robinson, exactly 130 AB, the 1971 switch, 50 1/3 IP),
+  `test_in_years`, `test_chart_career_year_and_rookie` (fixtures are 1955 and 2024 only, so rookie
+  sets = players past that era's limits), `test_chart_career_year_over_a_span`. 129 passed.
+  Playwright 23 checks on candidate and production containers.
+- Deployed 2026-12-04 17:16:25 UTC (12:16 PM ET). Rollback: `docker tag baseball-site:pre-bio-20261204
+  baseball-site:latest`, then `docker compose up -d --no-deps --no-build baseball-dashboard`.
