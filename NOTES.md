@@ -782,7 +782,7 @@ chart; and click Teams while looking at, say, K% against Contact% and see those 
   (`desc`); entries cached before this are asked again once (~150 requests). The 7 wrong files and 3
   unclear ones stay out either way.
 - Result: 7,109 -> 7,161 photos (52 added, none removed or swapped). A first, looser version (surname
-  anywhere in the description) was live 00:51-01:0x UTC with 73 added; reading all 73 descriptions found
+  anywhere in the description) was live 2026-12-04 00:51:29-00:57:56 UTC (7:51-7:57 PM EST Dec 3) with 73 added; reading all 73 descriptions found
   ~15 group shots and one wrong man (Chris Gwynn's "photo" was Chih-Hsien Chiang; the description
   quotes Gwynn about him). All of those fail the rule above; it also drops 3 good single portraits
   (Al Schacht, Chet Laabs, Jody Reed), which is the right trade.
