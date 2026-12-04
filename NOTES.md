@@ -853,3 +853,17 @@ chart; and click Teams while looking at, say, K% against Contact% and see those 
 - Deployed 2026-12-04 05:20:39 UTC (12:20 AM ET). Rollback: `docker tag baseball-site:pre-sortby-20261204
   baseball-site:latest`, then `docker compose up -d --no-deps --no-build baseball-dashboard` from
   `vps-infra/stacks/baseball-dashboard`.
+
+## Menus after Back/Forward (2026-12-04)
+
+- Safari's back-forward cache showed a restored page with a menu still on the value picked just
+  before leaving it (Judge: Back to `?pseason=2016` showed the 2016 ranks under a menu reading
+  2018). `app.js` now puts every `select[data-nav]` and `.spanpick` menu back to the server's
+  `<option selected>` on `pageshow`, as on basketball.
+- Checked in WebKit (`/home/ubuntu/archive/basketball-year-selectors-20261204/check_baseball.py`) at 1366x1024 and
+  412x915: before 12 of 14 (both Back checks failed), after 14 of 14 on the production container;
+  on https://baseball.asir.dev in Chromium, pick, pick, Back, Forward all matched. `pytest tests -q`:
+  125 passed.
+- Deployed 2026-12-04 11:38 UTC. Rollback: `docker tag baseball-site:pre-backrestore-20261204
+  baseball-site:latest`, then `docker compose up -d --no-deps --no-build baseball-dashboard` from
+  `vps-infra/stacks/baseball-dashboard`.
