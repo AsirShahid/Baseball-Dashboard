@@ -890,3 +890,25 @@ chart; and click Teams while looking at, say, K% against Contact% and see those 
   Playwright 23 checks on candidate and production containers.
 - Deployed 2026-12-04 17:16:25 UTC (12:16 PM ET). Rollback: `docker tag baseball-site:pre-bio-20261204
   baseball-site:latest`, then `docker compose up -d --no-deps --no-build baseball-dashboard`.
+
+## Charts: Highlight follows the league filter; leagues and divisions in Highlight (2026-12-04)
+
+- Reported: "Highlighting by league is broken" (League NL with the Red Sox highlighted lit 224
+  hitters such as Dawson, Perez and Cepeda), then "for league set to NL, Chipper Jones wasn't
+  highlighted". Cause: `club_fids` gave every club a player was on in the seasons shown, whatever the
+  league, while the League menu filters the data to that league's play. And League was a filter,
+  while he expected a highlight, like basketball's East/West.
+- `queries.club_ties(kind, lo, hi, league)`: franchise ids and leagues/divisions per player, counting
+  only club-seasons inside the League filter (T.in_league, per season and stint, so the Astros are NL
+  to 2012 and Devers 2025 is BOS on an AL chart, SF on an NL one). The payload's `league_fids` lists
+  the clubs in the filtered league over the span. The Team note says "The Boston Red Sox did not play
+  in the NL in 1871-2025..." when a pick never did.
+- Highlight (was "Highlight team") has Leagues (American League, National League) and the six
+  divisions above the teams; each dot carries `lgs`. The filter row now reads "Count play in" with
+  "All of MLB", "AL only", ... options. Measured 1871-2025: NL highlight lights 3,488 of 4,502
+  qualified hitters (Chipper, Bonds and Ruth, who played for the 1935 Braves; not Williams or Ortiz).
+  Red Sox: 661 on All of MLB, 519 on AL only, none on NL only.
+- Tests: `test_team_highlight_follows_the_league`; 130 passed. Playwright, 18 checks on candidate and
+  production containers.
+- Deployed 2026-12-04 17:41:06 UTC (12:41 PM ET). Rollback: `docker tag baseball-site:pre-lghl-20261204
+  baseball-site:latest`, then `docker compose up -d --no-deps --no-build baseball-dashboard`.
