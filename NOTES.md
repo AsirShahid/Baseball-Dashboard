@@ -773,15 +773,19 @@ chart; and click Teams while looking at, say, K% against Contact% and see those 
 - The surname-in-file-name check left out 310 files. Checked against each file's Commons description
   and depicts (P180): 241 are him by description or depicts tags (misspelt file names, Japanese and
   Korean names, coach crops from dugout photos), 7 are someone else, the rest unclear or plausible.
-  `described_as_him()` now accepts a file whose description names him as a whole word (or two words
-  run together; never inside a word, so Ott is not Scott): 84 of the 241. Depicts tags are not read.
+  `described_as_him()` now accepts a file whose description is about him: his surname among its first
+  8 words, as a whole word (or two run together; never inside a word, so Ott is not Scott), and no
+  sign of others in it ("(left)", "(center)", "left to right", "from left", "pictured are", "while",
+  "alongside", "and <Name>"). Depicts tags are not read.
   A file named for him still beats one only described as him (else Gene Kingsale's cropped portrait
   lost to a distant Dutch game photo that is closer to 2:3). Descriptions are cached in commons.json
   (`desc`); entries cached before this are asked again once (~150 requests). The 7 wrong files and 3
   unclear ones stay out either way.
-- Result: 7,109 -> 7,182 photos (73 added, none removed or swapped). The 119 candidates they come from
-  were looked at in one sheet: the right players; the same mix as the rest (portraits and cards, ~10
-  group or play-at-the-plate shots, a few distant action shots, 2 drawings).
+- Result: 7,109 -> 7,161 photos (52 added, none removed or swapped). A first, looser version (surname
+  anywhere in the description) was live 00:51-01:0x UTC with 73 added; reading all 73 descriptions found
+  ~15 group shots and one wrong man (Chris Gwynn's "photo" was Chih-Hsien Chiang; the description
+  quotes Gwynn about him). All of those fail the rule above; it also drops 3 good single portraits
+  (Al Schacht, Chet Laabs, Jody Reed), which is the right trade.
 - Wikimedia's thumbnail host rate-limits bursts from one address (about 15 of 119 images loaded at once
   answered 429, Retry-After 10). A player page asks for one photo; the offline copy's photo download
   (sync.js) retries failures later. No current-season player uses a Commons photo today anyway.

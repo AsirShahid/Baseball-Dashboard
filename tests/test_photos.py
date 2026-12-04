@@ -99,12 +99,30 @@ def test_the_file_must_name_him_and_only_him():
 
 
 def test_the_description_can_name_him():
-    assert photos.described_as_him("Image cropped from a baseball card of Greg Goossen", "Greg Goossen")
-    assert photos.described_as_him("Baseball Guide 1962 \u3088\u308a\u3002Roberto Clemente", "Roberto Clemente")
+    # Real Commons descriptions (2026-12-03).
+    assert photos.described_as_him("Mike Magnante wearing glasses during his time with the Oakland Athletics",
+                                   "Mike Magnante")
+    assert photos.described_as_him("May 1961 Baseball Digest cover, showing Glen Hobbie", "Glen Hobbie")
+    assert photos.described_as_him("Bain News Service,, publisher. Ernie Krueger , Cleveland AL, at Polo Grounds, "
+                                   "NY (baseball)] [1913] 1 negative : glass ; 5 x 7 in.", "Ernie Krueger")
+    assert photos.described_as_him("Professional baseball and basketball player Rick Herrscher", "Rick Herrscher")
     assert photos.described_as_him("Mike Mc Cormick, Brooklyn", "Mike McCormick")         # two words run together
     assert not photos.described_as_him("Scott hits in the bottom of the 8th", "Mel Ott")    # not inside a word
     assert not photos.described_as_him("British actress Edna Best (1900-1974)", "Lane Adams")
     assert not photos.described_as_him("", "Lane Adams")
+    # Not about him alone: others named beside him, or he comes up only late in the text.
+    assert not photos.described_as_him("Left to right: Geoff Geary, Pete LaForest and Rod Barajas of the "
+                                       "Philadelphia Phillies in 2007", "Pete Laforest")
+    assert not photos.described_as_him("The Penn Quakers football backfield in 1916: quarterback Bert Bell (left), "
+                                       "halfback Ben Derr (center), and fullback Joe Berry .", "Joe Berry Jr.")
+    assert not photos.described_as_him("Jason Shiell of the Atlanta Braves delivers a while Juan Castro of the "
+                                       "Cincinnati Reds leads off first base", "Jason Shiell")
+    assert not photos.described_as_him("Doug Henry (right) with the Omaha Storm Chasers", "Doug Henry")
+    assert not photos.described_as_him("\"He's a young kid, and he needs some structure as far as his swing, but "
+                                       "it's amazing to watch him hit balls,\" Chris Gwynn mentioned outfielders "
+                                       "Chih-Hsien Chiang", "Chris Gwynn")
+    assert not photos.described_as_him("Retired athletes, Bryan Hickerson of the San Francisco Giants; Keith Elias "
+                                       "of the New York Giants; and Anthony Telford of the Texas Rangers", "Bryan Hickerson")
 
 
 def test_a_cache_from_before_descriptions_is_asked_again(tmp_path, monkeypatch):

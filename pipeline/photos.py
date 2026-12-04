@@ -159,13 +159,22 @@ def _words(text: str) -> list[str]:
     return [w for w in re.split(r"[^a-z0-9]+", "".join(c for c in text if not unicodedata.combining(c)).lower()) if w]
 
 
+AND_NAME = re.compile(r"\band\s+[A-Z][a-z]")      # "and Rod Barajas", not "baseball and basketball"
+
+
 def described_as_him(description: str, name: str) -> bool:
-    """The Commons description names him as a word (or two run together: "Mc Cormick"), not
-    inside another word ("Ott" in "Scott"). 241 of the 310 files whose name lacked the surname
-    on 2026-12-03 were described as him: misspelt file names ("Greg Goosen.jpg": "Greg Goossen"
-    in the text), Japanese and Korean file names, crops of coaches from dugout photos."""
-    last, words = surname(name), _words(description)
-    return bool(last) and (last in words or any(a + b == last for a, b in zip(words, words[1:])))
+    """The Commons description is about him: his surname among its first 8 words, as a word (or
+    two run together: "Mc Cormick"), never inside one ("Ott" in "Scott"), and nothing in it
+    naming others ("Left to right: Geoff Geary, Pete LaForest and Rod Barajas", "Bert Bell
+    (left)", "... while Juan Castro leads off"). Checked on 2026-12-03: misspelt file names
+    ("Mike magante.jpg"), Japanese file names and card scans pass; a photo of Chih-Hsien Chiang
+    whose description quotes Chris Gwynn about him does not."""
+    last, words = surname(name), _words(description)[:8]
+    if not last or not (last in words or any(a + b == last for a, b in zip(words, words[1:]))):
+        return False
+    text = description or ""
+    return not (re.search(r"\((left|right|center|centre)\b|left to right|from left|pictured are|\bwhile\b"
+                          r"|\balongside\b", text, re.I) or AND_NAME.search(text))
 
 
 def names_him(title: str, name: str) -> bool:
