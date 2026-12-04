@@ -12,8 +12,9 @@ Commons, so the page can show it with the credit its license asks for.
    site's pid), Baseball-Reference id through the bWAR files' mlb_ID -> player_ID. A player
    with two candidate items, or an item two players match, is left out: no photo rather than
    a namesake's. So is a file two items link to (a team or family photo), a file whose name
-   lacks his surname (Wikidata's image is sometimes another player's), and an uncropped file
-   whose name joins two people ("Joe Cobb and Ty Cobb.jpeg").
+   and Commons description both lack his surname (Wikidata's image is sometimes another
+   player's: Jeff Schneider's was "Cal Ripken Jr. in 1993.jpg"), and an uncropped file whose
+   name joins two people ("Joe Cobb and Ty Cobb.jpeg").
 3. Ask MLB for each matched player's headshot without the default (HEAD). 404: MLB has none.
    Kept in mlb.json: a photo is asked again after 180 days, a 404 after 28 (7 for players in
    the latest season, whose headshots MLB adds during the year).
@@ -153,6 +154,20 @@ def surname(name: str) -> str:
     return _fold(words[-1]) if words else ""
 
 
+def _words(text: str) -> list[str]:
+    text = unicodedata.normalize("NFKD", text or "")
+    return [w for w in re.split(r"[^a-z0-9]+", "".join(c for c in text if not unicodedata.combining(c)).lower()) if w]
+
+
+def described_as_him(description: str, name: str) -> bool:
+    """The Commons description names him as a word (or two run together: "Mc Cormick"), not
+    inside another word ("Ott" in "Scott"). 241 of the 310 files whose name lacked the surname
+    on 2026-12-03 were described as him: misspelt file names ("Greg Goosen.jpg": "Greg Goossen"
+    in the text), Japanese and Korean file names, crops of coaches from dugout photos."""
+    last, words = surname(name), _words(description)
+    return bool(last) and (last in words or any(a + b == last for a, b in zip(words, words[1:])))
+
+
 def names_him(title: str, name: str) -> bool:
     """The file's name has his surname. Wikidata's image is sometimes someone else's (Jeff
     Schneider's item showed "Cal Ripken Jr. in 1993.jpg", Red Badgro's "Red Grange 1925.jpg")
@@ -256,7 +271,8 @@ def commons_info(session, titles: list[str]) -> dict:
     """{title: info} for up to 50 files; a missing file maps to None."""
     params = {"action": "query", "format": "json", "formatversion": 2, "prop": "imageinfo",
               "iiprop": "url|size|mime|extmetadata", "iiurlwidth": ASKED, "maxlag": 5,
-              "iiextmetadatafilter": "Artist|LicenseShortName|LicenseUrl", "titles": "|".join(titles)}
+              "iiextmetadatafilter": "Artist|LicenseShortName|LicenseUrl|ImageDescription",
+              "titles": "|".join(titles)}
     body: dict = {}
     problem = None
     for attempt in range(4):
@@ -289,7 +305,8 @@ def commons_info(session, titles: list[str]) -> dict:
             "url": ii.get("url"), "thumburl": ii.get("thumburl"), "width": ii.get("width"),
             "height": ii.get("height"), "mime": ii.get("mime"), "page": ii.get("descriptionurl"),
             "artist": credit(value("Artist")), "license": html.unescape(value("LicenseShortName") or "").strip(),
-            "license_url": value("LicenseUrl") or ""}
+            "license_url": value("LicenseUrl") or "",
+            "desc": re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", value("ImageDescription") or ""))).strip()[:500]}
     return out
 
 
@@ -356,7 +373,8 @@ def fetch(root: Path, db: Path, bwar_root: Path | None = None, session=None,
     commons = _load(root / "commons.json")
     titles = sorted({t for q in wanted.values() for t in items[q]["files"]})
     stale = [t for t in titles if t not in commons
-             or (today - dt.date.fromisoformat(commons[t]["t"])).days >= COMMONS_RECHECK]
+             or (today - dt.date.fromisoformat(commons[t]["t"])).days >= COMMONS_RECHECK
+             or (commons[t]["info"] is not None and "desc" not in commons[t]["info"])]   # cached before descriptions
     if stale:
         log.info("photos: asking Commons about %d files", len(stale))
     left = 0
@@ -379,9 +397,14 @@ def fetch(root: Path, db: Path, bwar_root: Path | None = None, session=None,
             linked[t] = linked.get(t, 0) + 1
     photos = {}
     for pid, q in wanted.items():
-        files = [t for t in sorted(items[q]["files"]) if linked[t] == 1 and not several_people(t[5:])
-                 and names_him(t[5:], name_of.get(pid) or "")]
-        best = pick([(commons.get(t) or {}).get("info") for t in files])
+        name = name_of.get(pid) or ""
+        files = [t for t in sorted(items[q]["files"]) if linked[t] == 1 and not several_people(t[5:])]
+        info_of = lambda t: (commons.get(t) or {}).get("info")
+        named = [t for t in files if names_him(t[5:], name)]
+        described = [t for t in files if t not in named and described_as_him((info_of(t) or {}).get("desc") or "", name)]
+        # A file named for him beats one only described as him (Gene Kingsale: his cropped portrait,
+        # not a distant Dutch game photo that is more nearly 2:3).
+        best = pick([info_of(t) for t in named]) or pick([info_of(t) for t in described])
         if best:
             photos[str(pid)] = entry(best)
     old = _load(root / "photos.json").get("players")

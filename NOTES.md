@@ -768,3 +768,26 @@ chart; and click Teams while looking at, say, K% against Contact% and see those 
   schema-7 database, the offline manifest's photo groups. `pytest tests -q`: 120 passed.
 - Rollback image: `baseball-site:pre-photos-20261203` (its updater rebuilds to schema 7).
 
+## Commons photos: the description counts too; Wikidata errors listed (2026-12-03, later)
+
+- The surname-in-file-name check left out 310 files. Checked against each file's Commons description
+  and depicts (P180): 241 are him by description or depicts tags (misspelt file names, Japanese and
+  Korean names, coach crops from dugout photos), 7 are someone else, the rest unclear or plausible.
+  `described_as_him()` now accepts a file whose description names him as a whole word (or two words
+  run together; never inside a word, so Ott is not Scott): 84 of the 241. Depicts tags are not read.
+  A file named for him still beats one only described as him (else Gene Kingsale's cropped portrait
+  lost to a distant Dutch game photo that is closer to 2:3). Descriptions are cached in commons.json
+  (`desc`); entries cached before this are asked again once (~150 requests). The 7 wrong files and 3
+  unclear ones stay out either way.
+- Result: 7,109 -> 7,182 photos (73 added, none removed or swapped). The 119 candidates they come from
+  were looked at in one sheet: the right players; the same mix as the rest (portraits and cards, ~10
+  group or play-at-the-plate shots, a few distant action shots, 2 drawings).
+- Wikimedia's thumbnail host rate-limits bursts from one address (about 15 of 119 images loaded at once
+  answered 429, Retry-After 10). A player page asks for one photo; the offline copy's photo download
+  (sync.js) retries failures later. No current-season player uses a Commons photo today anyway.
+- The 7 wrong Wikidata images (Lane Adams: actress Edna Best; Todd Dunwoody: a game-character sketch;
+  Red Badgro: Red Grange; Jeff Schneider: Cal Ripken Jr.; Bert Shepard: Adam Jones; Chick Lathers: Hughie
+  Jennings; Ed Porray: Charlie Hanford), with proposed fixes and replacements:
+  `~/archive/baseball-photos/wikidata-image-corrections-2026-12-03.md`. When Wikidata is corrected,
+  the weekly check picks up a new image by itself.
+- Rollback image: `baseball-site:pre-photodesc-20261203` (same schema; the next weekly check rebuilds the old set).

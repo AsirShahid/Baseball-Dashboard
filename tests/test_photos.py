@@ -23,7 +23,7 @@ def binding(item, pic, mlb=None, fg=None, br=None):
     return row
 
 
-def info(name, w, h, mime="image/jpeg", artist="Keith Allison", license="CC BY-SA 2.0"):
+def info(name, w, h, mime="image/jpeg", artist="Keith Allison", license="CC BY-SA 2.0", desc=""):
     path = f"https://upload.wikimedia.org/wikipedia/commons/a/ab/{name}"
     # Asked at 250 px, the API gives a thumbnail address, or the original for a file no wider.
     thumb = (f"https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/{name}/250px-{name}" if w > 250
@@ -31,7 +31,7 @@ def info(name, w, h, mime="image/jpeg", artist="Keith Allison", license="CC BY-S
     return {"url": path + "?utm_source=commons.wikimedia.org", "width": w, "height": h, "mime": mime,
             "thumburl": thumb,
             "page": f"https://commons.wikimedia.org/wiki/File:{name}", "artist": artist, "license": license,
-            "license_url": "https://creativecommons.org/licenses/by-sa/2.0"}
+            "license_url": "https://creativecommons.org/licenses/by-sa/2.0", "desc": desc}
 
 
 def test_ids_are_read_the_way_wikidata_stores_them():
@@ -98,6 +98,35 @@ def test_the_file_must_name_him_and_only_him():
     assert not photos.several_people("San Francisco Giants pitcher Alex Hinshaw warming up at AT&T Park.jpg")
 
 
+def test_the_description_can_name_him():
+    assert photos.described_as_him("Image cropped from a baseball card of Greg Goossen", "Greg Goossen")
+    assert photos.described_as_him("Baseball Guide 1962 \u3088\u308a\u3002Roberto Clemente", "Roberto Clemente")
+    assert photos.described_as_him("Mike Mc Cormick, Brooklyn", "Mike McCormick")         # two words run together
+    assert not photos.described_as_him("Scott hits in the bottom of the 8th", "Mel Ott")    # not inside a word
+    assert not photos.described_as_him("British actress Edna Best (1900-1974)", "Lane Adams")
+    assert not photos.described_as_him("", "Lane Adams")
+
+
+def test_a_cache_from_before_descriptions_is_asked_again(tmp_path, monkeypatch):
+    monkeypatch.setattr(photos.time, "sleep", lambda s: None)
+    db = tmp_path / "baseball.sqlite"
+    con = sqlite3.connect(db)
+    con.execute("CREATE TABLE players(pid INTEGER PRIMARY KEY, mlbam INT, last INT, name TEXT)")
+    con.execute("INSERT INTO players VALUES (8, 800, 1967, 'Greg Goossen')")
+    con.commit()
+    con.close()
+    old = info("Greg_Goosen.jpg", 1000, 1500)
+    del old["desc"]
+    (tmp_path / "photos").mkdir()
+    (tmp_path / "photos" / "commons.json").write_text(json.dumps({"File:Greg Goosen.jpg": {"t": "2026-12-03", "info": old}}))
+    (tmp_path / "photos" / "mlb.json").write_text(json.dumps({"800": {"s": 404, "t": "2026-12-03"}}))
+    net = Network([binding("Q8", "Greg%20Goosen.jpg", mlb="800")] * 1200,
+                  {800: 404}, {"File:Greg Goosen.jpg": info("Greg_Goosen.jpg", 1000, 1500, desc="Greg Goossen")})
+    assert photos.fetch(tmp_path / "photos", db, None, session=net,
+                        now=dt.datetime(2026, 12, 4, tzinfo=dt.timezone.utc), workers=1)
+    assert net.asked["commons"] == ["File:Greg Goosen.jpg"] and set(photos.load(tmp_path / "photos")) == {8}
+
+
 def test_credit_is_plain_text():
     assert photos.credit('<a href="//commons.wikimedia.org/wiki/User:Djh57" class="new">Djh57</a>') == "Djh57"
     assert photos.credit("<bdi>Keith Allison</bdi> from Hanover, MD, USA") == "Keith Allison from Hanover, MD, USA"
@@ -144,7 +173,8 @@ class Network:
                 "mime": f["mime"], "descriptionurl": f["page"],
                 "extmetadata": {"Artist": {"value": f"<bdi>{f['artist']}</bdi>"},
                                 "LicenseShortName": {"value": f["license"]},
-                                "LicenseUrl": {"value": f["license_url"]}}}]})
+                                "LicenseUrl": {"value": f["license_url"]},
+                                "ImageDescription": {"value": f"<p>{f['desc']}</p>"}}}]})
         return Response(body={"query": {"pages": pages}})
 
     def head(self, url, timeout=None, allow_redirects=True):
@@ -160,7 +190,8 @@ def test_fetch_uses_commons_only_where_mlb_has_no_headshot(tmp_path, monkeypatch
     con.execute("CREATE TABLE players(pid INTEGER PRIMARY KEY, mlbam INT, last INT, name TEXT)")
     con.executemany("INSERT INTO players VALUES (?,?,?,?)", [
         (1, 100, 2011, "Al One"), (2, 200, 2026, "Bo Two"), (3, 300, 1990, "Cy Three"),
-        (4, 400, 1995, "Di Four"), (5, 500, 1996, "Ed Five"), (6, 600, 1980, "Fay Six"), (7, 700, 1980, "Gus Seven")])
+        (4, 400, 1995, "Di Four"), (5, 500, 1996, "Ed Five"), (6, 600, 1980, "Fay Six"), (7, 700, 1980, "Gus Seven"),
+        (8, 800, 1967, "Greg Goossen"), (9, 900, 1945, "Bert Shepard")])
     con.commit()
     con.close()
     bwar = tmp_path / "bwar"
@@ -168,23 +199,31 @@ def test_fetch_uses_commons_only_where_mlb_has_no_headshot(tmp_path, monkeypatch
     with gzip.open(bwar / "war_daily_bat.txt.gz", "wt") as handle:
         handle.write("name_common,mlb_ID,player_ID\nC Player,300,cplayer01\n")
     sparql = [binding("Q1", "One.jpg", mlb="100"), binding("Q1", "One%20wide.jpg", mlb="100"),
+              binding("Q1", "Game%20photo.jpg", mlb="100"),
               binding("Q2", "Two.jpg", fg="2"), binding("Q3", "Three.jpg", br="c/cplayer01"),
               binding("Q4", "Four%20Five.jpg", mlb="400"), binding("Q5", "Four%20Five.jpg", mlb="500"),
-              binding("Q6", "Somebody%20Else.jpg", mlb="600"), binding("Q7", "Seven%20and%20Eight.jpg", mlb="700")]
+              binding("Q6", "Somebody%20Else.jpg", mlb="600"), binding("Q7", "Seven%20and%20Eight.jpg", mlb="700"),
+              binding("Q8", "Greg%20Goosen.jpg", mlb="800"), binding("Q9", "Adam%20Jones%20baseball.jpg", mlb="900")]
     sparql *= 400       # Wikidata answers thousands of rows; fewer means something went wrong
-    files = {"File:One.jpg": info("One.jpg", 1000, 1500), "File:One wide.jpg": info("One_wide.jpg", 3000, 2000),
+    files = {"File:One.jpg": info("One.jpg", 1300, 1700), "File:One wide.jpg": info("One_wide.jpg", 3000, 2000),
+             # Exactly 2:3 and described as him, but the file named for him wins.
+             "File:Game photo.jpg": info("Game_photo.jpg", 1000, 1500, desc="Al One pitching in a 2009 game"),
              "File:Two.jpg": info("Two.jpg", 1000, 1500), "File:Three.jpg": info("Three.jpg", 1000, 1500),
              "File:Four Five.jpg": info("Four_Five.jpg", 1000, 1500),
              "File:Somebody Else.jpg": info("Somebody_Else.jpg", 1000, 1500),
-             "File:Seven and Eight.jpg": info("Seven_and_Eight.jpg", 1000, 1500)}
-    net = Network(sparql, {100: 404, 200: 200, 300: 404, 400: 404, 500: 404, 600: 404, 700: 404}, files)
+             "File:Seven and Eight.jpg": info("Seven_and_Eight.jpg", 1000, 1500),
+             "File:Greg Goosen.jpg": info("Greg_Goosen.jpg", 1000, 1500, desc="Greg Goossen, 1967 New York Mets"),
+             "File:Adam Jones baseball.jpg": info("Adam_Jones_baseball.jpg", 1000, 1500,
+                                                  desc="Baltimore Orioles player Adam Jones with a broken bat")}
+    net = Network(sparql, {100: 404, 200: 200, 300: 404, 400: 404, 500: 404, 600: 404, 700: 404, 800: 404, 900: 404}, files)
     now = dt.datetime(2026, 12, 3, tzinfo=dt.timezone.utc)
     assert photos.fetch(tmp_path / "photos", db, bwar, session=net, now=now, workers=2)
     got = photos.load(tmp_path / "photos")
     # 1: MLB has none, the portrait of his two files. 2: MLB has one, so no Commons photo.
     # 3: matched through his Baseball-Reference id. 4 and 5: a photo two people link to.
-    # 6: the file does not name him. 7: the file names two people.
-    assert set(got) == {1, 3}
+    # 6: the file does not name him. 7: the file names two people. 8: the file name misspells
+    # him but its description names him. 9: the file and its description are someone else.
+    assert set(got) == {1, 3, 8}
     assert got[1] == {"url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/One.jpg/250px-One.jpg",
                       "page": "https://commons.wikimedia.org/wiki/File:One.jpg", "artist": "Keith Allison",
                       "license": "CC BY-SA 2.0", "license_url": "https://creativecommons.org/licenses/by-sa/2.0"}
@@ -196,10 +235,10 @@ def test_fetch_uses_commons_only_where_mlb_has_no_headshot(tmp_path, monkeypatch
     # A month later the 404s are asked again; MLB now has player 1, so his Commons photo goes.
     net.mlb[100] = 200
     assert photos.fetch(tmp_path / "photos", db, bwar, session=net, now=now + dt.timedelta(days=30), workers=2)
-    assert sorted(net.asked["mlb"]) == [100, 300, 400, 500, 600, 700]
-    assert set(photos.load(tmp_path / "photos")) == {3}
+    assert sorted(net.asked["mlb"]) == [100, 300, 400, 500, 600, 700, 800, 900]
+    assert set(photos.load(tmp_path / "photos")) == {3, 8}
     counts = json.loads((tmp_path / "photos" / "photos.json").read_text())["counts"]
-    assert counts == {"matched": 7, "mlb_missing": 5, "photos": 1}
+    assert counts == {"matched": 9, "mlb_missing": 7, "photos": 2}
 
 
 def test_fetch_waits_for_a_database(tmp_path):
