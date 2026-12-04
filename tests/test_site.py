@@ -1078,6 +1078,68 @@ def test_chart_age_filter_over_a_span(client):
     assert any("ages" not in n and "age 24 and under" in n for n in note)
 
 
+def test_rookie_rule():
+    """The season he passed 130 AB or 50 IP (90 AB or 45 IP before 1971), running totals; all majors
+    and AL/NL counted apart. {season: [AB, IP, AL/NL AB, AL/NL IP]}."""
+    from web import db
+    assert db.rookie_from({2011: [123, 0, 123, 0], 2012: [559, 0, 559, 0]}) == (2012, 2012)     # Mike Trout
+    assert db.rookie_from({1945: [150, 0, 0, 0], 1947: [590, 0, 590, 0]}) == (1945, 1947)       # Jackie Robinson
+    assert db.rookie_from({2020: [130, 0, 130, 0], 2021: [1, 0, 1, 0]}) == (2021, 2021)         # more than 130
+    assert db.rookie_from({1965: [91, 0, 91, 0]}) == (1965, 1965)                               # 90 before 1971
+    assert db.rookie_from({1970: [0, 40, 0, 40], 1971: [0, 9, 0, 9], 1972: [0, 2, 0, 2]}) == (1972, 1972)
+    assert db.rookie_from({2023: [40, 0, 40, 0]}) == (None, None)                               # still a rookie
+    assert db.rookie_from({2024: [0, 50.3333, 0, 50.3333]}) == (2024, 2024)                     # 50 1/3 innings
+
+
+def test_in_years():
+    from web import db
+    assert db.in_years(1, 5, (5, 12)) and not db.in_years(1, 5, (6, 12))
+    assert db.in_years(-5, -1, (8, 12)) and not db.in_years(-5, -1, (7, 12))   # his last five of twelve
+    assert db.in_years(3, -2, (11, 12)) and not db.in_years(3, -2, (12, 12))
+    assert db.in_years(None, None, (1, 1)) and not db.in_years(1, 1, None)
+
+
+def test_chart_career_year_and_rookie(client, app):
+    """The chart's career year and rookie filters. The fixtures hold 1955 and 2024 only, so every
+    player there is in his first season: the rookie seasons are exactly those past the limits."""
+    from web import db
+    for season, ab_limit, ip_limit in ((2024, 130, 50), (1955, 90, 45)):
+        for kind, stat, limit in (("bat", "AB", ab_limit), ("pit", "IP", ip_limit)):
+            base = dict(view="player", kind=kind, x=stat, y="WAR", season=season, min=0)
+            everyone = _chart(client, **base)
+            assert everyone and all(r["yr"] == 1 for r in everyone)
+            assert len(_chart(client, **base, yr_min=1, yr_max=1)) == len(everyone)
+            assert len(_chart(client, **base, yr_min=-5, yr_max=-1)) == len(everyone)
+            assert _chart(client, **base, yr_min=2) == []
+            with app.app_context():
+                passed = set()
+                for k, s, lim in (("bat", "AB", ab_limit), ("pit", "IP", ip_limit)):
+                    t = db._season_table(k, season, (s,))
+                    passed |= {r["pid"] for i, r in enumerate(t.ident) if t.cols[s][i] > lim + 1e-4}
+            rk = {r["id"] for r in _chart(client, **base, rookie="mlb")}
+            assert rk and rk == {r["id"] for r in everyone} & passed, (season, kind)
+            assert _chart(client, **base, rookie="0") == []
+    assert len(_chart(client, view="player", kind="bat", x="HR", y="PA", season=2024, min=0, rookie="x", yr_min="junk")) == \
+        len(_chart(client, view="player", kind="bat", x="HR", y="PA", season=2024, min=0))   # junk is ignored
+
+
+def test_chart_career_year_over_a_span(client):
+    span = dict(view="player", kind="bat", x="HR", y="PA", season=1955, to=2024, min=0)
+    split = _chart(client, **span, split="season", rookie="1")
+    assert split and all(r["yr"] == 1 for r in split)
+    # Combined, only the rookie season is added up: his total is the sum of his split dots.
+    comb = {r["id"]: r for r in _chart(client, **span, rookie="1")}
+    mine: dict = {}
+    for r in split:
+        mine.setdefault(r["id"], [0, 0])
+        mine[r["id"]][0] += r["x"]; mine[r["id"]][1] += r["y"]
+    assert comb and set(mine) <= set(comb)
+    for pid, (hr, pa) in mine.items():
+        assert (comb[pid]["x"], comb[pid]["y"]) == (hr, pa)
+    note = client.get("/api/chart?view=player&kind=bat&x=HR&y=PA&season=1955&to=2024&min=0&yr_min=1&yr_max=3&rookie=1").get_json()["notes"]
+    assert any("from his 1st season to his 3rd, in his rookie season (AL/NL)" in n for n in note)
+
+
 def test_trajectories_reuse_the_season_by_season_data(client):
     from web import charts
     split = dict(view="player", kind="bat", x="OPS", y="WAR", season=1955, to=2024, split="season")
@@ -1208,8 +1270,10 @@ def test_chart_stat_range_over_a_span_era_and_teams(client):
     html = client.get("/chart?view=player&f=HR:30:").get_data(as_text=True)
     assert '"f": "HR:30:"' in unescape(html) or '"f":"HR:30:"' in unescape(html)
     for part in ('id="c-search-text"', 'id="c-criteria-toggle"', '>Statistical filters <small>', '>Team filters<',
-                 '>Biographical filters<', 'id="c-range-rows"', 'id="c-age-quick"', 'id="c-results"', 'id="c-csv"'):
+                 '>Biographical filters<', 'id="c-range-rows"', 'id="c-age-quick"', 'id="c-results"', 'id="c-csv"',
+                 'id="c-yr_min"', 'id="c-yr_max"', 'id="c-yr-quick"', 'id="c-rookie"', 'data-sec="bio"'):
         assert part in html
+    assert html.count('class="ccol ') == 3   # three columns that stack their own sections
     assert 'id="c-board"' not in html and 'class="card results"' not in html   # .results is the search dropdown
     # The cache tells ranges apart.
     from web import charts

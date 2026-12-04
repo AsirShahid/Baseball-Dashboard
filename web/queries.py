@@ -257,7 +257,8 @@ def lines_for(kind: str, lo: int, hi: int, stats: tuple, *, min_mode="q", min_va
     stats = tuple(dict.fromkeys(stats))
     extra = ("G", "GS") if kind == PIT else ("G",)
     # With AL or NL picked, the table holds only play in that league (db.table).
-    age = age if age and (age[0] is not None or age[1] is not None) else None
+    # age: the Biographical filters, (age min, age max[, career year from, to, rookie]) (db.keeps).
+    age = age if age and any(v not in (None, "") for v in age) else None
     t = db.table(kind, lo, hi, tuple(dict.fromkeys(stats + extra)), league, age)
     need, have, ok = qualifying(kind, t)
     names = people()
@@ -298,7 +299,8 @@ def lines_for(kind: str, lo: int, hi: int, stats: tuple, *, min_mode="q", min_va
             continue
         if min_mode == "n" and have[i] < min_value:
             continue
-        if age and not db.in_age(age, r.get("age")):   # one season; a range was already cut by season
+        # One season: his row against the filters. A range was already cut season by season (db.table).
+        if age and not (db.keeps(age, r, lo) if lo == hi else db.in_age(age[:2], r.get("age"))):
             continue
         line = {"pid": r["pid"], "name": p["name"], "team": code, "age": r.get("age"),
                 "pos": role or _short_pos(position), "first": r.get("first", lo), "last": r.get("last", hi),

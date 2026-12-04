@@ -518,8 +518,23 @@ sup.cov { color: var(--accent); font-size: 9px; margin-left: 1px; vertical-align
 .current-actions .btn, .qres-actions .btn { height: 30px; font-size: 13px; }
 .search-text { margin: 6px 0 0; font-size: 14.5px; line-height: 1.55; color: var(--text); }
 .search-text b { color: var(--accent); font-weight: 650; }
-.criteria { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; align-items: start; }
+/* The criteria in three columns that each stack their own sections (chart.html .ccol), so a short
+   section never leaves a hole beside a tall one: Search + Team | Chart + Display | the filters. */
+.criteria { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
 .criteria[hidden] { display: none; }
+.ccol { display: grid; gap: 12px; align-content: start; min-width: 0; }
+/* Portrait iPad and narrow windows: two columns, the two filter sections side by side below. */
+@media (max-width: 1099px) {
+  .criteria { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ccol-c { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}
+/* Phones: one column, in the order a search is built. */
+@media (max-width: 700px) {
+  .criteria { display: flex; flex-direction: column; align-items: stretch; }
+  .ccol { display: contents; }
+  .crit[data-sec="search"] { order: 1; } .crit[data-sec="chart"] { order: 2; } .crit[data-sec="stats"] { order: 3; }
+  .crit[data-sec="team"] { order: 4; } .crit[data-sec="bio"] { order: 5; } .crit[data-sec="display"] { order: 6; }
+}
 .criteria .crit { padding: 12px 14px 14px; display: grid; gap: 9px; align-content: start; min-width: 0; }
 .crit h3 { margin: 0 0 2px; padding-bottom: 7px; border-bottom: 1px solid var(--line); font-size: 13.5px; font-weight: 650; color: var(--text); }
 .crit h3 small { color: var(--muted); font-weight: 500; font-size: 12px; text-transform: none; letter-spacing: 0; }
@@ -535,6 +550,8 @@ sup.cov { color: var(--accent); font-size: 9px; margin-left: 1px; vertical-align
 .cctl > select, .cctl > .sp { flex: 1 1 150px; min-width: 0; width: 100%; }
 .cctl.ctl-col > * { flex: none; }
 .cctl > select.narrow { flex: 0 0 auto; width: auto; min-width: 74px; }
+/* Age and Career year: the two ends share the row, lined up with the full-width menus below. */
+#c-age-filters .cctl > select.narrow, #c-yr-filters .cctl > select.narrow { flex: 1 1 0; min-width: 0; }
 .cctl .field { display: block; }
 .cctl .spanpick { flex-wrap: wrap; }
 .cctl .seg { flex: 0 0 auto; }
@@ -571,7 +588,6 @@ sup.cov { color: var(--accent); font-size: 9px; margin-left: 1px; vertical-align
 .qres .stats td.score { color: var(--accent); font-weight: 650; }
 .qres .empty-row td { text-align: center; color: var(--muted); padding: 18px; }
 @media (max-width: 600px) {
-  .criteria { grid-template-columns: minmax(0, 1fr); }
   .crow { grid-template-columns: 88px minmax(0, 1fr); gap: 8px; }
   .frow { grid-template-columns: minmax(0, 1fr) 52px 70px 30px; gap: 5px; }
   .search-text { font-size: 14px; }

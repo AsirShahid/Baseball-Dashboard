@@ -32,10 +32,35 @@
     logos: init.logos !== "0", mean: init.mean !== "0", min: init.min || "q",
     team: init.team || "", league: init.league || "", pos: init.pos || "",
     age_min: init.age_min || "", age_max: init.age_max || "",
+    // Career year (1 is his first season, -1 his last) and rookie (db.ROOKIE: "1" AL/NL, "mlb" all majors, "0" past it).
+    yr_min: yearEnd(init.yr_min), yr_max: yearEnd(init.yr_max),
+    rookie: ["1", "mlb", "0"].indexOf(init.rookie) !== -1 ? init.rookie : "",
     find: "", picks: [].concat(init.find || []).map(function (v) { return String(v).trim(); }).filter(Boolean), labels: init.labels || "standouts", only: init.only === "1" && !!init.team,
     ranges: parseRanges(init.f)
   };
   var data = null, shown = [], pinned = null, hovered = null, loads = 0;
+  // ------------------------------------------------------------ career year (Stathead's "Year (of player's career)")
+  function yearEnd(raw) { var n = parseInt(raw, 10); return n && n >= -40 && n <= 40 ? String(n) : ""; }
+  function nth(n) { var t = n % 100; return n + (t >= 11 && t <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" })[n % 10] || "th"); }
+  function yearName(v) { v = +v; return v > 0 ? nth(v) : v === -1 ? "last" : nth(-v) + "-to-last"; }
+  function yearOptions() {
+    var out = [["", "Any"]], n;
+    for (n = 1; n <= 25; n++) out.push([String(n), nth(n)]);
+    out.push(["-1", "Last"]);
+    for (n = 2; n <= 10; n++) out.push([String(-n), nth(n) + "-to-last"]);
+    return out;
+  }
+  function careerOn() { return state.yr_min !== "" || state.yr_max !== "" || !!state.rookie; }
+  function careerText() {   // "from his 1st season to his 5th, in his rookie season (AL/NL)", as charts._bio_text
+    var lo = state.yr_min, hi = state.yr_max, out = [];
+    if (lo !== "" && lo === hi) out.push("in their " + yearName(lo) + " season");
+    else if (lo !== "" && hi !== "") out.push("from their " + yearName(lo) + " season to their " + yearName(hi));
+    else if (lo !== "") out.push("from their " + yearName(lo) + " season on");
+    else if (hi !== "") out.push("up to their " + yearName(hi) + " season");
+    var rk = { "1": "in their rookie season (AL/NL)", mlb: "in their rookie season (all majors)", "0": "after their rookie season (AL/NL)" }[state.rookie];
+    if (rk) out.push(rk);
+    return out.join(", ");
+  }
   // The Team menu's clubs: code -> {name, franchise id} (a player's rows carry franchise ids, fids).
   var TEAMS = {};
   Array.prototype.forEach.call($("team").options, function (o) {
@@ -250,6 +275,10 @@
     for (var age = 17; age <= 50; age++) ages.push([String(age), String(age)]);
     fillSelect($("age_min"), ages, state.age_min); fillSelect($("age_max"), ages, state.age_max);
     Array.prototype.forEach.call($("age-quick").children, function (b) { b.classList.toggle("on", b.dataset.ages === state.age_min + ":" + state.age_max); });
+    fillSelect($("yr_min"), yearOptions(), state.yr_min); fillSelect($("yr_max"), yearOptions(), state.yr_max);
+    Array.prototype.forEach.call($("yr-quick").children, function (b) { b.classList.toggle("on", b.dataset.yrs === state.yr_min + ":" + state.yr_max); });
+    $("rookie").value = state.rookie; $("rookie-note").hidden = !state.rookie || state.rookie === "0";
+    $("split").closest(".crow").hidden = !span;   // Season by season and Trajectories mean something over a range only
     $("team").value = state.team; $("league").value = state.league; $("only").checked = state.only;
     $("split").checked = state.split; $("path").checked = state.path; $("era").checked = state.era;
     $("split").disabled = !span; $("path").disabled = !span || !!state.z;
@@ -283,6 +312,9 @@
       if (state.pos) out.set("pos", state.pos);
       if (state.age_min) out.set("age_min", state.age_min);
       if (state.age_max) out.set("age_max", state.age_max);
+      if (state.yr_min) out.set("yr_min", state.yr_min);
+      if (state.yr_max) out.set("yr_max", state.yr_max);
+      if (state.rookie) out.set("rookie", state.rookie);
     }
     if (state.league) out.set("league", state.league);
     if (state.ranges.length) out.set("f", state.ranges.map(rangePart).join(","));
@@ -1008,6 +1040,7 @@
       if (!onAxis) tip.appendChild(line(g.label, show(r[g.field], g.fmt)));
     });
     if (data.view === "player" && r.age != null) tip.appendChild(line("Age", String(r.age)));
+    if (data.view === "player" && r.yr != null) tip.appendChild(line("Career year", nth(r.yr)));
     if (data.view === "player" && r.w != null) tip.appendChild(line(data.kind === "pit" ? "IP" : "PA", show(r.w, data.kind === "pit" ? "ip" : "d0")));
     if (pin) {
       var link = document.createElement("a");
@@ -1384,6 +1417,7 @@
       else parts.push(["with at least " + Number(state.min).toLocaleString() + " " + (data.kind === "pit" ? "IP" : "PA")]);
       var lo = state.age_min, hi = state.age_max;
       if (lo || hi) parts.push([lo && hi ? (lo === hi ? "age " + lo : "ages " + lo + " to " + hi) : lo ? "age " + lo + " and over" : "age " + hi + " and under"]);
+      if (careerOn()) parts.push([careerText()]);
     }
     if (data.era) parts.push(["era-adjusted (season percentiles)"]);
     var list = (data.ranges || []).length ? activeRanges() : [];
@@ -1416,6 +1450,8 @@
     out.push({ k: "name", head: players ? "Player" : "Team", cls: "name t", text: true, long: "name" });
     if (span) out.push({ k: data.split ? "season" : "first", head: data.split ? "Season" : "Seasons", cls: "t", season: true, long: "season" });
     if (players && data.rows.some(function (r) { return r.age != null; })) out.push({ k: "age", head: "Age", fmt: "d0", long: "age" });
+    // With a career filter on, which year of his career each season was.
+    if (players && careerOn() && data.rows.some(function (r) { return r.yr != null; })) out.push({ k: "yr", head: "Yr", fmt: "d0", long: "career year", title: "Year of his career (1 is his first season in the majors)" });
     if (players) out.push({ k: "team", head: "Team", cls: "t", text: true, long: "team" });
     if (!players && data.rows.some(function (r) { return r.lg; })) out.push({ k: "lg", head: "Lg", cls: "t", text: true, long: "league" });
     if (players) out.push({ k: "w", head: data.kind === "pit" ? "IP" : "PA", fmt: data.kind === "pit" ? "ip" : "d0", long: data.kind === "pit" ? "IP" : "PA" });
@@ -1569,6 +1605,14 @@
     state.age_min = ends[0]; state.age_max = ends[1];
     syncControls(); load();
   });
+  // Career year quick picks: Any, First year, First 5, Last 5 (Stathead's).
+  $("yr-quick").addEventListener("click", function (event) {
+    var b = event.target.closest("[data-yrs]");
+    if (!b) return;
+    var ends = b.dataset.yrs.split(":");
+    state.yr_min = ends[0]; state.yr_max = ends[1];
+    syncControls(); load();
+  });
 
   // -------------------------------------------------------------- wiring
   // Teams <-> Players keeps the stats on the axes: "K%" for hitters is "bat:K%" for teams. Both X and Y
@@ -1652,6 +1696,17 @@
       state[id] = this.value;
       if (state.age_min && state.age_max && +state.age_min > +state.age_max) {
         if (id === "age_min") state.age_max = state.age_min; else state.age_min = state.age_max;
+      }
+      syncControls(); load();
+    });
+  });
+  // Career year ends (one never passes the other when both count the same way) and rookie.
+  ["yr_min", "yr_max", "rookie"].forEach(function (id) {
+    $(id).addEventListener("change", function () {
+      state[id] = this.value;
+      var a = +state.yr_min, b = +state.yr_max;
+      if (state.yr_min && state.yr_max && (a > 0) === (b > 0) && a > b) {
+        if (id === "yr_min") state.yr_max = state.yr_min; else state.yr_min = state.yr_max;
       }
       syncControls(); load();
     });

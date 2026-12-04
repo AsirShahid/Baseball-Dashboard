@@ -9,6 +9,7 @@ needs for one season or a range of seasons (rolled up per player or team).
 """
 from __future__ import annotations
 
+import bisect
 import functools
 import json
 import os
@@ -237,7 +238,123 @@ def in_age(age, value) -> bool:
 
 
 def _in_age(t: Table, age: tuple) -> Table:
-    return _subset(t, [i for i, r in enumerate(t.ident) if in_age(age, r.get("age"))])
+    """One season's rows that pass the Biographical filters (keeps): age, career year, rookie."""
+    return _subset(t, [i for i, r in enumerate(t.ident) if keeps(age, r, r.get("season") or t.seasons[0])])
+
+
+# ---------- career year and rookie season (the chart's Biographical filters) ----------
+# Stathead's "Year (of player's career)" and "Rookie Status". `age` everywhere it is passed is the
+# whole set: (age min, age max) or (age min, age max, career year from, to, rookie).
+
+@cached
+def career_seasons() -> dict:
+    """pid -> his seasons in the majors, in order: every season he batted or pitched in the data
+    (the Negro Leagues and the 19th-century majors included)."""
+    out: dict = {}
+    for r in rows("SELECT DISTINCT pid, season FROM rows WHERE kind IN ('bat', 'pit') AND season > 0 "
+                  "ORDER BY season"):
+        out.setdefault(r["pid"], []).append(r["season"])
+    return {pid: tuple(s) for pid, s in out.items()}
+
+
+def career_year(pid, season):
+    """(n, of): the season is his nth of `of` in the majors (1 is the first), or None."""
+    seasons = career_seasons().get(pid)
+    if not seasons:
+        return None
+    i = bisect.bisect_left(seasons, season)
+    return (i + 1, len(seasons)) if i < len(seasons) and seasons[i] == season else None
+
+
+def in_years(low, high, place) -> bool:
+    """Is a career year inside low..high? A positive end counts from his first season (1 is the
+    first), a negative one from his last (-1 is the last, -5 the fifth from last), as Stathead's
+    menus do: 1 to 5 is his first five seasons, -5 to -1 his last five."""
+    if place is None:
+        return False
+    n, of = place
+    at = (lambda end: end if end > 0 else of + end + 1)
+    return (low is None or n >= at(low)) and (high is None or n <= at(high))
+
+
+# Rookie limits, Stathead's standard: since 1971 more than 130 at bats or 50 innings; before, 90 or
+# 45 (applied back to 1871). The 45 days of service time are not in the data, so a player who lost
+# rookie status on days alone shows a later season.
+def _limits(season: int) -> tuple:
+    return (130, 50) if season >= 1971 else (90, 45)
+
+
+def _alnl(code: str, season: int) -> bool:
+    return T.in_league(code, season, "AL") or T.in_league(code, season, "NL")
+
+
+@cached
+def rookie_seasons() -> dict:
+    """pid -> (majors, alnl): the season he passed the rookie limits, counting all major-league play
+    (Jackie Robinson 1945, Kansas City), and counting AL and NL play only (Robinson 1947, Brooklyn).
+    None while he is still inside them. A traded player's AL/NL share is his stints with AL and NL
+    clubs (Larry Doby, 1947: Newark Eagles, then Cleveland)."""
+    play: dict = {}   # pid -> season -> [AB, IP, AL/NL AB, AL/NL IP]
+    for kind, stat, k in (("bat", "AB", 0), ("pit", "IP", 1)):
+        for s in seasons_with(kind):
+            t = _season_table(kind, s, (stat,))
+            values = np.nan_to_num(np.asarray(t.cols[stat], dtype=float))
+            traded = set()
+            for i, r in enumerate(t.ident):
+                rec = play.setdefault(r["pid"], {}).setdefault(s, [0.0, 0.0, 0.0, 0.0])
+                rec[k] += values[i]
+                if r["team"] == T.MULTI_TEAM:
+                    traded.add(r["pid"])
+                elif _alnl(r["team"], s):
+                    rec[k + 2] += values[i]
+            if traded:
+                st = _season_table("s" + kind, s, (stat,))
+                parts = np.nan_to_num(np.asarray(st.cols[stat], dtype=float))
+                for j, r in enumerate(st.ident):
+                    if r["pid"] in traded and _alnl(r["team"], s):
+                        play[r["pid"]][s][k + 2] += parts[j]
+    return {pid: rookie_from(by) for pid, by in play.items()}
+
+
+def rookie_from(by: dict) -> tuple:
+    """(majors, alnl) from {season: [AB, IP, AL/NL AB, AL/NL IP]}: the first season whose running
+    totals pass that season's limits (_limits), counting all play and AL/NL play."""
+    total, got = [0.0, 0.0, 0.0, 0.0], [None, None]
+    for s in sorted(by):
+        ab, ip = _limits(s)
+        for n in range(4):
+            total[n] += by[s][n]
+        for g, (a, b) in enumerate(((0, 1), (2, 3))):
+            if got[g] is None and (by[s][a] or by[s][b]) and (total[a] > ab or total[b] > ip + 1e-4):
+                got[g] = s
+    return tuple(got)
+
+
+ROOKIE = ("1", "mlb", "0")   # rookie season (AL/NL), rookie season (all majors), past the limits (AL/NL)
+
+
+def rookie_ok(want: str, pid, season: int) -> bool:
+    if want not in ROOKIE:
+        return True
+    majors, alnl = rookie_seasons().get(pid, (None, None))
+    if want == "mlb":
+        return majors == season
+    if want == "1":
+        return alnl == season
+    return alnl is not None and season > alnl
+
+
+def keeps(age, r: dict, season: int) -> bool:
+    """One player-season against the Biographical filters: age (from his row), career year, rookie."""
+    if not in_age(age[:2], r.get("age")):
+        return False
+    if len(age) > 2:
+        low, high, rookie = age[2], age[3], age[4]
+        if (low is not None or high is not None) and not in_years(low, high, career_year(r["pid"], season)):
+            return False
+        if rookie and not rookie_ok(rookie, r["pid"], season):
+            return False
+    return True
 
 
 def _roll_up(kind: str, parts: list, need: tuple, lo: int, hi: int) -> Table:

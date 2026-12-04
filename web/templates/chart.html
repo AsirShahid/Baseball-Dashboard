@@ -16,63 +16,78 @@
     </div>
     <p class="search-text" id="c-search-text" aria-live="polite">Loading&hellip;</p>
   </section>
+  {# Three columns that stack their own sections, so a short one leaves no hole (as on basketball):
+     what to find and whose team; the chart and how it looks; the filters. Two columns on a portrait
+     iPad, one on a phone (app.css, .criteria). #}
   <form class="criteria" id="c-criteria" autocomplete="off" onsubmit="return false">
-    <section class="card crit">
-      <h3>Search</h3>
-      <div class="crow"><span class="clabel">Find</span><div class="cctl"><div class="seg" id="c-view"><button type="button" data-v="team">Teams</button><button type="button" data-v="player">Players</button></div><div class="seg" id="c-kind"><button type="button" data-v="bat">Hitters</button><button type="button" data-v="pit">Pitchers</button></div></div></div>
-      <div class="crow"><span class="clabel">Seasons</span><div class="cctl">
-        <span class="spanpick" id="c-span" data-mode="one"><span class="seg spanmode"><button type="button" data-set="one" class="on">Season</button><button type="button" data-set="range">Range</button></span><select id="c-season" aria-label="First season">{% for s in seasons %}<option value="{{ s }}">{{ s }}</option>{% endfor %}</select><span class="muted span-to">to</span><select id="c-to" aria-label="Last season">{% for s in seasons %}<option value="{{ s }}">{{ s }}</option>{% endfor %}</select></span>
-        <div class="quick" id="c-quick">{% for q in ranges.quick %}<button type="button" data-lo="{{ q.lo }}" data-hi="{{ q.hi }}">{{ q.name }}</button>{% endfor %}</div>
-        {{ m.era_row(1, 2, buttons=True, id='c-eras') }}
-      </div></div>
-      <div class="crow"><span class="clabel">Over a range</span><div class="cctl ctl-col">
-        <label class="check" title="One point per season instead of one per span"><input type="checkbox" id="c-split"> Season by season</label>
-        <label class="check" title="Connect each one's seasons in order: aging curves and rebuilds"><input type="checkbox" id="c-path"> Trajectories</label>
-      </div></div>
-    </section>
-    <section class="card crit">
-      <h3>Chart</h3>
-      <div class="crow"><label class="clabel" for="c-x">Across (X)</label><div class="cctl"><select id="c-x" data-statpick></select></div></div>
-      <div class="crow"><label class="clabel" for="c-y">Up (Y)</label><div class="cctl"><select id="c-y" data-statpick></select></div></div>
-      <div class="crow"><label class="clabel" for="c-z" title="A third stat turns the chart 3D: drag to rotate.">Depth (Z)</label><div class="cctl"><select id="c-z" data-statpick data-clear></select></div></div>
-      <div class="crow"><span class="clabel">Presets</span><div class="cctl"><div class="quick" id="c-presets"></div></div></div>
-      <div class="crow"><span class="clabel" title="Each value becomes its percentile that season (100 = best) among qualified players, or among all clubs, of the same league group: the AL and NL together, and every other league (Negro Leagues, Federal League, 19th-century leagues) on its own. Filters only hide points; they never change who a value is ranked against. Over a range of seasons, a point is the PA-weighted average (IP for pitchers) of its season percentiles.">Values</span><div class="cctl"><label class="check"><input type="checkbox" id="c-era"> Era-adjusted (percentiles)</label></div></div>
-    </section>
-    <section class="card crit" id="c-stats-section">
-      <h3>Statistical filters <small>(AVG, HR, ERA, fWAR, etc.)</small></h3>
-      <div class="crow" data-only="player"><label class="clabel" id="c-min-label" for="c-min" title="Qualified is per stat. FanGraphs' rate stats need 3.1 plate appearances or 1 inning per team game in a season (MLB's rule); over several seasons, 1,000 PA or 300 IP. Baseball Savant's own stats (Whiff%, Chase%, Sweet-Spot%, xwOBAcon, Sprint, pitchers' xwOBA) need Savant's lower bar: 2.1 PA or 1.25 batters faced per team game. A dot needs the bar of every rate stat on an axis and in the filters below; counts alone use the FanGraphs bar.">Min PA</label><div class="cctl"><select id="c-min"></select></div></div>
-      {{ m.chart_ranges(note="Compared as the table shows the number (K% 25 means 25.0%, AVG .300, IP 150.1 is 150 1/3). Under Qualified a filtered rate stat also needs its own qualifier, as on the tables. Over a range of seasons it is the span's total; era-adjusted charts still compare the stat itself, not its percentile. Every filter must hold.") }}
-    </section>
-    <section class="card crit">
-      <h3>Team filters</h3>
-      <div class="crow" data-only="player"><label class="clabel" for="c-team" title="Lights up one club's players; every other player stays on the chart, faded. A player counts for each club he played for in the seasons shown (Expos seasons count for the Nationals).">Highlight team</label><div class="cctl ctl-col"><select id="c-team"><option value="">None</option>{% for code, name, fid in teams_now %}<option value="{{ code }}" data-fid="{{ fid }}">{{ name }}</option>{% endfor %}</select>
-        <label class="check" id="c-only-row" title="Hide every player who is not on the highlighted team"><input type="checkbox" id="c-only"> Only show that team</label>
-        <div class="find-note" id="c-team-note" hidden></div></div></div>
-      <div class="crow"><label class="clabel" for="c-league">League</label><div class="cctl"><select id="c-league"><option value="">MLB</option><option>AL</option><option>NL</option><option>AL East</option><option>AL Central</option><option>AL West</option><option>NL East</option><option>NL Central</option><option>NL West</option></select></div></div>
-    </section>
-    <section class="card crit" data-only="player">
-      <h3>Biographical filters</h3>
-      <div class="crow" id="c-age-filters"><span class="clabel" title="His age in a season (FanGraphs' Age column). Over a range of seasons only the seasons at those ages count: Max age 30 over 1871 to 2025 is each player's career through age 30.">Age</span><div class="cctl">
-        <select id="c-age_min" aria-label="Min age" class="narrow"></select><span class="muted">to</span><select id="c-age_max" aria-label="Max age" class="narrow"></select>
-        <div class="quick" id="c-age-quick"><button type="button" data-ages=":">Any</button><button type="button" data-ages=":19">Teens</button><button type="button" data-ages="20:29">20s</button><button type="button" data-ages="30:39">30s</button><button type="button" data-ages="40:">40s</button></div>
-      </div></div>
-      <div class="crow"><label class="clabel" for="c-pos">Position</label><div class="cctl"><select id="c-pos"></select></div></div>
-    </section>
-    <section class="card crit">
-      <h3>Display</h3>
-      <div class="crow"><label class="clabel" for="c-find">Find and highlight</label><div class="cctl ctl-col">
-        <label class="field"><input type="search" id="c-find" placeholder="Team name" autocomplete="off" aria-label="Find and highlight"></label>
-        <div class="find-chips" id="c-find-chips" hidden></div>
-        <div class="find-note" id="c-find-note" hidden></div>
-      </div></div>
-      <div class="crow"><label class="clabel" for="c-color">Color</label><div class="cctl"><select id="c-color"><option value="rank">Percentile</option><option value="team">Team colors</option><option value="plain">Plain</option></select></div></div>
-      <div class="crow"><label class="clabel" for="c-labels">Labels</label><div class="cctl"><select id="c-labels"><option value="standouts">Standouts</option><option value="more">More</option><option value="all">All</option><option value="none">None</option></select></div></div>
-      <div class="crow"><span class="clabel">Show</span><div class="cctl">
-        <label class="check"><input type="checkbox" id="c-mean" checked> Average lines</label>
-        <label class="check"><input type="checkbox" id="c-trend"> Trend line</label>
-        <label class="check" id="c-logos-row" data-only="team"><input type="checkbox" id="c-logos" checked> Team logos</label>
-      </div></div>
-    </section>
+    <div class="ccol ccol-a">
+      <section class="card crit" data-sec="search">
+        <h3>Search</h3>
+        <div class="crow"><span class="clabel">Find</span><div class="cctl"><div class="seg" id="c-view"><button type="button" data-v="team">Teams</button><button type="button" data-v="player">Players</button></div><div class="seg" id="c-kind"><button type="button" data-v="bat">Hitters</button><button type="button" data-v="pit">Pitchers</button></div></div></div>
+        <div class="crow"><span class="clabel">Seasons</span><div class="cctl">
+          <span class="spanpick" id="c-span" data-mode="one"><span class="seg spanmode"><button type="button" data-set="one" class="on">Season</button><button type="button" data-set="range">Range</button></span><select id="c-season" aria-label="First season">{% for s in seasons %}<option value="{{ s }}">{{ s }}</option>{% endfor %}</select><span class="muted span-to">to</span><select id="c-to" aria-label="Last season">{% for s in seasons %}<option value="{{ s }}">{{ s }}</option>{% endfor %}</select></span>
+          <div class="quick" id="c-quick">{% for q in ranges.quick %}<button type="button" data-lo="{{ q.lo }}" data-hi="{{ q.hi }}">{{ q.name }}</button>{% endfor %}</div>
+          {{ m.era_row(1, 2, buttons=True, id='c-eras') }}
+        </div></div>
+        <div class="crow"><span class="clabel">Over a range</span><div class="cctl ctl-col">
+          <label class="check" title="One point per season instead of one per span"><input type="checkbox" id="c-split"> Season by season</label>
+          <label class="check" title="Connect each one's seasons in order: aging curves and rebuilds"><input type="checkbox" id="c-path"> Trajectories</label>
+        </div></div>
+      </section>
+      <section class="card crit" data-sec="team">
+        <h3>Team filters</h3>
+        <div class="crow" data-only="player"><label class="clabel" for="c-team" title="Lights up one club's players; every other player stays on the chart, faded. A player counts for each club he played for in the seasons shown (Expos seasons count for the Nationals).">Highlight team</label><div class="cctl ctl-col"><select id="c-team"><option value="">None</option>{% for code, name, fid in teams_now %}<option value="{{ code }}" data-fid="{{ fid }}">{{ name }}</option>{% endfor %}</select>
+          <label class="check" id="c-only-row" title="Hide every player who is not on the highlighted team"><input type="checkbox" id="c-only"> Only show that team</label>
+          <div class="find-note" id="c-team-note" hidden></div></div></div>
+        <div class="crow"><label class="clabel" for="c-league">League</label><div class="cctl"><select id="c-league"><option value="">MLB</option><option>AL</option><option>NL</option><option>AL East</option><option>AL Central</option><option>AL West</option><option>NL East</option><option>NL Central</option><option>NL West</option></select></div></div>
+      </section>
+    </div>
+    <div class="ccol ccol-b">
+      <section class="card crit" data-sec="chart">
+        <h3>Chart</h3>
+        <div class="crow"><label class="clabel" for="c-x">Across (X)</label><div class="cctl"><select id="c-x" data-statpick></select></div></div>
+        <div class="crow"><label class="clabel" for="c-y">Up (Y)</label><div class="cctl"><select id="c-y" data-statpick></select></div></div>
+        <div class="crow"><label class="clabel" for="c-z" title="A third stat turns the chart 3D: drag to rotate.">Depth (Z)</label><div class="cctl"><select id="c-z" data-statpick data-clear></select></div></div>
+        <div class="crow"><span class="clabel">Presets</span><div class="cctl"><div class="quick" id="c-presets"></div></div></div>
+        <div class="crow"><span class="clabel" title="Each value becomes its percentile that season (100 = best) among qualified players, or among all clubs, of the same league group: the AL and NL together, and every other league (Negro Leagues, Federal League, 19th-century leagues) on its own. Filters only hide points; they never change who a value is ranked against. Over a range of seasons, a point is the PA-weighted average (IP for pitchers) of its season percentiles.">Values</span><div class="cctl"><label class="check"><input type="checkbox" id="c-era"> Era-adjusted (percentiles)</label></div></div>
+      </section>
+      <section class="card crit" data-sec="display">
+        <h3>Display</h3>
+        <div class="crow"><label class="clabel" for="c-find">Find and highlight</label><div class="cctl ctl-col">
+          <label class="field"><input type="search" id="c-find" placeholder="Team name" autocomplete="off" aria-label="Find and highlight"></label>
+          <div class="find-chips" id="c-find-chips" hidden></div>
+          <div class="find-note" id="c-find-note" hidden></div>
+        </div></div>
+        <div class="crow"><label class="clabel" for="c-color">Color</label><div class="cctl"><select id="c-color"><option value="rank">Percentile</option><option value="team">Team colors</option><option value="plain">Plain</option></select></div></div>
+        <div class="crow"><label class="clabel" for="c-labels">Labels</label><div class="cctl"><select id="c-labels"><option value="standouts">Standouts</option><option value="more">More</option><option value="all">All</option><option value="none">None</option></select></div></div>
+        <div class="crow"><span class="clabel">Show</span><div class="cctl">
+          <label class="check"><input type="checkbox" id="c-mean" checked> Average lines</label>
+          <label class="check"><input type="checkbox" id="c-trend"> Trend line</label>
+          <label class="check" id="c-logos-row" data-only="team"><input type="checkbox" id="c-logos" checked> Team logos</label>
+        </div></div>
+      </section>
+    </div>
+    <div class="ccol ccol-c">
+      <section class="card crit" data-sec="stats" id="c-stats-section">
+        <h3>Statistical filters <small>(AVG, HR, ERA, fWAR, etc.)</small></h3>
+        <div class="crow" data-only="player"><label class="clabel" id="c-min-label" for="c-min" title="Qualified is per stat. FanGraphs' rate stats need 3.1 plate appearances or 1 inning per team game in a season (MLB's rule); over several seasons, 1,000 PA or 300 IP. Baseball Savant's own stats (Whiff%, Chase%, Sweet-Spot%, xwOBAcon, Sprint, pitchers' xwOBA) need Savant's lower bar: 2.1 PA or 1.25 batters faced per team game. A dot needs the bar of every rate stat on an axis and in the filters below; counts alone use the FanGraphs bar.">Min PA</label><div class="cctl"><select id="c-min"></select></div></div>
+        {{ m.chart_ranges(note="Compared as the table shows the number (K% 25 means 25.0%, AVG .300, IP 150.1 is 150 1/3). Under Qualified a filtered rate stat also needs its own qualifier, as on the tables. Over a range of seasons it is the span's total; era-adjusted charts still compare the stat itself, not its percentile. Every filter must hold.") }}
+      </section>
+      <section class="card crit" data-sec="bio" data-only="player">
+        <h3>Biographical filters</h3>
+        <div class="crow" id="c-age-filters"><span class="clabel" title="His age in a season (FanGraphs' Age column). Over a range of seasons only the seasons at those ages count: Max age 30 over 1871 to 2025 is each player's career through age 30.">Age</span><div class="cctl">
+          <select id="c-age_min" aria-label="Min age" class="narrow"></select><span class="muted">to</span><select id="c-age_max" aria-label="Max age" class="narrow"></select>
+          <div class="quick" id="c-age-quick"><button type="button" data-ages=":">Any</button><button type="button" data-ages=":19">Teens</button><button type="button" data-ages="20:29">20s</button><button type="button" data-ages="30:39">30s</button><button type="button" data-ages="40:">40s</button></div>
+        </div></div>
+        <div class="crow" id="c-yr-filters"><span class="clabel" title="Year of his career, as Stathead counts it: 1st is his first season in the majors (any season he batted or pitched, the Negro Leagues and the 19th-century majors included), Last his latest, 2nd-to-last the one before. Over a range of seasons only the seasons in those years count: 1st to 5th over 2000 to 2025 is each player's first five seasons.">Career year</span><div class="cctl">
+          <select id="c-yr_min" aria-label="From career year" class="narrow"></select><span class="muted">to</span><select id="c-yr_max" aria-label="To career year" class="narrow"></select>
+          <div class="quick" id="c-yr-quick"><button type="button" data-yrs=":">Any</button><button type="button" data-yrs="1:1">First year</button><button type="button" data-yrs="1:5">First 5</button><button type="button" data-yrs="-5:-1">Last 5</button></div>
+        </div></div>
+        <div class="crow"><label class="clabel" for="c-rookie" title="His rookie season is the one in which he passed the rookie limits, as Stathead counts them: more than 130 at bats or 50 innings since 1971, 90 at bats or 45 innings before. Days on the roster are not in the data, so a player who lost rookie status on service time alone shows a later season. AL/NL counts AL and NL play only (Jackie Robinson, 1947); All majors counts the Negro Leagues and the 19th-century majors too (Robinson, 1945).">Rookie</label><div class="cctl ctl-col"><select id="c-rookie"><option value="">Any</option><option value="1">Rookie season (AL/NL)</option><option value="mlb">Rookie season (all majors)</option><option value="0">Not a rookie (AL/NL)</option></select>
+          <div class="find-note" id="c-rookie-note" hidden>The season he passed 130 AB or 50 IP (90 AB or 45 IP before 1971), not always his first: Mike Trout's is 2012.</div></div></div>
+        <div class="crow"><label class="clabel" for="c-pos">Position</label><div class="cctl"><select id="c-pos"></select></div></div>
+      </section>
+    </div>
   </form>
   <div class="stage">
     <div class="plot" id="plot">

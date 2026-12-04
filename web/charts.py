@@ -93,6 +93,7 @@ def chart_state(args) -> dict:
             "mean": args.get("mean", "1"), "min": args.get("min", "q"), "team": args.get("team", ""),
             "league": args.get("league", ""), "pos": args.get("pos", ""), "find": [v.strip() for v in args.getlist("find") if v.strip()],
             "age_min": args.get("age_min", ""), "age_max": args.get("age_max", ""),
+            "yr_min": args.get("yr_min", ""), "yr_max": args.get("yr_max", ""), "rookie": args.get("rookie", ""),
             "only": args.get("only", ""), "f": args.get("f", ""),
             "labels": args.get("labels", "standouts")}
 
@@ -172,7 +173,7 @@ def payload_key(args) -> tuple:
     """The cache key of a chart request. Trajectories draw on the season-by-season data, so path=1
     is the same request as split=season (turning Trajectories on must not compute it all again)."""
     keys = ("view", "kind", "x", "y", "z", "season", "to", "split", "era", "min", "team", "league", "pos",
-            "age_min", "age_max", "f")
+            "age_min", "age_max", "yr_min", "yr_max", "rookie", "f")
     items = {k: args.get(k, "") for k in keys}
     if args.get("path") == "1":
         items["split"] = "season"
@@ -204,13 +205,11 @@ def chart_payload(args) -> dict:
             return {"error": f"{axes[a][1]} has data for {info['first']}\u2013{info['last']} only."}
         if info and info["first"] > lo:
             notes.append(f"{axes[a][1]} starts in {info['first']}.")
-    if view == "player" and lo != hi and (_age_bound(args.get("age_min")) is not None
-                                          or _age_bound(args.get("age_max")) is not None):
-        a, b = _age_bound(args.get("age_min")), _age_bound(args.get("age_max"))
-        text = (f"ages {a} to {b}" if a is not None and b is not None else f"age {a} and over" if a is not None
-                else f"age {b} and under")
-        notes.append(("Each dot is a season at " + text + "." if split else
-                      f"Only seasons at {text} count: each player's total over just those seasons."))
+    bio = _bio(args)
+    if view == "player" and lo != hi and any(v not in (None, "") for v in bio):
+        text = _bio_text(bio)
+        notes.append(("Each dot is a season " + text + "." if split else
+                      f"Only seasons {text} count: each player's total over just those seasons."))
     seasons_list = [(s, s) for s in range(lo, hi + 1)] if (split or era) else [(lo, hi)]
     if view == "team":
         rows = _team_rows(axes, seasons_list, args, era, rngs)
@@ -233,7 +232,7 @@ def chart_payload(args) -> dict:
         out_axes[a] = {"key": stat, "kind": k, "label": (("Hitting " if k == "bat" else "Pitching ") + c["head"])
                        if view == "team" else c["head"], "name": c["name"],
                        "fmt": "pctl" if era else c["fmt"], "better": c["better"], "rule": c["rule"]}
-    fields = ["id", "name", "team", "season", "logo", "x", "y", "z", "w", "first", "last", "lg", "fids", "age"]
+    fields = ["id", "name", "team", "season", "logo", "x", "y", "z", "w", "first", "last", "lg", "fids", "age", "yr"]
     fields += [r["field"] for r in rngs]
     return {"view": view, "kind": kind, "lo": lo, "hi": hi, "split": split, "era": era,
             "pos": args.get("pos", "") if view == "player" else "",
@@ -289,14 +288,15 @@ def _player_rows(kind, axes, seasons_list, args, era, rngs=()):
     # Age filter: only the seasons in which he was that age count (a span adds up just those, so
     # "max 30" is each player's career through age 30). The era percentiles are still ranked
     # against every qualified player that season, whatever the filter shows.
-    lo_age, hi_age = _age_bound(args.get("age_min")), _age_bound(args.get("age_max"))
+    # Career year and rookie season work the same way (db.keeps).
+    bio = _bio(args)
     split = len(seasons_list) > 1 and args.get("split") == "season" or args.get("path") == "1"
     out = []
     for lo, hi in seasons_list:
         fids = queries.club_fids(kind, lo, hi)   # every club he played for, for the Team highlight
         lines, _info = queries.lines_for(kind, lo, hi, stats, min_mode="n", min_value=0 if lo != hi else 1,
                                          team=args.get("team", ""), league=args.get("league", ""),
-                                         pos=args.get("pos", ""), age=(lo_age, hi_age),
+                                         pos=args.get("pos", ""), age=bio,
                                          require=rules if min_mode == "q" and (not era or split or lo == hi
                                                                                and len(seasons_list) == 1) else None)
         if era:
@@ -319,7 +319,9 @@ def _player_rows(kind, axes, seasons_list, args, era, rngs=()):
                 ok = (l["have"] or 0) >= min_value
             if (not era or split or lo == hi and len(seasons_list) == 1) and not ok:
                 continue
+            place = db.career_year(l["pid"], lo) if lo == hi else None
             row = {"id": l["pid"], "name": l["name"], "team": l["team"], "age": l.get("age"),
+                   "yr": place[0] if place else None,
                    "season": lo if lo == hi else None,
                    "first": l.get("first"), "last": l.get("last"),
                    "w": _clean(l.get("PA" if kind == "bat" else "IP")), "hv": l["have_by"],
@@ -347,6 +349,50 @@ def _age_bound(raw):
         return int(raw) if raw not in (None, "") else None
     except (TypeError, ValueError):
         return None
+
+
+def _year_bound(raw):
+    """A career-year end: 1 is his first season, -1 his last (Stathead's First ... Last, -2nd ...)."""
+    n = _age_bound(raw)
+    return n if n is not None and n != 0 and -40 <= n <= 40 else None
+
+
+def _bio(args) -> tuple:
+    """The Biographical filters as one hashable tuple for db.keeps: (age min, age max, career year
+    from, career year to, rookie)."""
+    rookie = args.get("rookie", "")
+    return (_age_bound(args.get("age_min")), _age_bound(args.get("age_max")), _year_bound(args.get("yr_min")),
+            _year_bound(args.get("yr_max")), rookie if rookie in db.ROOKIE else "")
+
+
+def _nth(n: int) -> str:
+    return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
+def _year_name(n: int) -> str:
+    return _nth(n) if n > 0 else "last" if n == -1 else f"{_nth(-n)}-to-last"
+
+
+def _bio_text(bio: tuple) -> str:
+    """'at ages 25 to 29, from his 1st season to his 5th, in his rookie season (AL/NL)'."""
+    a, b, low, high, rookie = bio
+    parts = []
+    if a is not None or b is not None:
+        parts.append(f"at ages {a} to {b}" if a is not None and b is not None else f"at age {a} and over"
+                     if a is not None else f"at age {b} and under")
+    if low is not None or high is not None:
+        if low is not None and low == high:
+            parts.append(f"in his {_year_name(low)} season")
+        elif low is not None and high is not None:
+            parts.append(f"from his {_year_name(low)} season to his {_year_name(high)}")
+        elif low is not None:
+            parts.append(f"from his {_year_name(low)} season on")
+        elif high is not None:
+            parts.append(f"up to his {_year_name(high)} season")
+    if rookie:
+        parts.append({"1": "in his rookie season (AL/NL)", "mlb": "in his rookie season (all majors)",
+                      "0": "after his rookie season (AL/NL)"}[rookie])
+    return ", ".join(parts)
 
 
 def _num(text):
@@ -410,9 +456,8 @@ def _span_range_values(view, kind, rows, rngs, lo, hi, args):
     clubs by their code over the seasons they had it (relocated clubs are separate points)."""
     league = args.get("league", "")
     if view == "player":
-        age = (_age_bound(args.get("age_min")), _age_bound(args.get("age_max")))
         lines, _info = queries.lines_for(kind, lo, hi, tuple(r["stat"] for r in rngs), min_mode="n", min_value=0,
-                                         league=league, age=age)
+                                         league=league, age=_bio(args))
         by = {l["pid"]: l for l in lines}
         for row in rows:
             line = by.get(row["id"])
