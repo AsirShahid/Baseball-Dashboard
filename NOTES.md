@@ -922,3 +922,11 @@ chart; and click Teams while looking at, say, K% against Contact% and see those 
 - Checked on production (Yankees only, 2017-2026, AVG vs wRC+, phone width): 23 / 23 / 23 names for
   Standouts / More / All (space-limited, same set); league-wide 8 / 16 / 30.
 - Rollback image `baseball-site:pre-moreLabels-20261205`.
+
+## Find adds a player to a club-only chart (2026-12-05)
+
+- With a club selected and "only" on, Find and highlight searched only the club's players, so
+  "Arra" matched no one beside the Yankees. "Only" now keeps the club plus anyone searched by name
+  (note reads "on the Yankees only, plus the names you searched"). Percentile colors are ranked
+  over that combined set. Checked on production: Yankees only 2017-2026 AVG vs OBP + Arraez = 58
+  seasons (53 + his 5 qualified ones, 2022-26), all five labeled and highlighted.

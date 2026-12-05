@@ -386,7 +386,12 @@
     var players = data.view === "player";
     // Players: the Team menu lights a club's players, everyone else stays (faded); "Only show" hides them.
     var teamOn = players && !!state.team;
-    if (teamOn && state.only) shown = shown.filter(teamHas);
+    if (teamOn && state.only) {
+      // "Only" keeps the club's players plus anyone searched by name, so a player from another club
+      // (Arraez beside the Yankees) can be put on the chart for comparison.
+      var named = findTerms().map(function (t) { return matcher(t, function (r) { return r.name + " " + r.team + (r.season ? " " + r.season : ""); }); });
+      shown = shown.filter(function (r) { return teamHas(r) || named.some(function (f) { return f(r); }); });
+    }
     var width = Math.max(300, Math.floor(plot.clientWidth - 20));
     var narrow = width < 560;
     var height = Math.round(Math.max(320, Math.min(660, width * (narrow ? 0.95 : 0.6))));
@@ -1442,7 +1447,7 @@
       list.forEach(function (g, i) { bit.push({ b: rangeText(g) }); if (i < list.length - 1) bit.push(i === list.length - 2 ? " and " : ", "); });
       parts.push(bit);
     }
-    if (players && state.team) parts.push(state.only ? ["on the ", { b: teamLabel() }, " only"] : [{ b: teamLabel() }, " highlighted"]);
+    if (players && state.team) parts.push(state.only ? ["on the ", { b: teamLabel() }, " only" + (findTerms().length ? ", plus the names you searched" : "")] : [{ b: teamLabel() }, " highlighted"]);
     var picks = findList();
     if (picks.length) parts.push(["highlighting ", { b: joinNames(picks) }]);
     var sc = resultCols().filter(function (c) { return c.k === table.key; })[0];
