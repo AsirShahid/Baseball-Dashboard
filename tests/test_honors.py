@@ -91,6 +91,30 @@ def test_build_counts_every_award_and_joins_on_the_mlb_id(tmp_path):
     assert data["hall"] == "National Baseball Hall of Fame" and [k["key"] for k in data["kinds"]][:3] == ["ws", "mvp", "cy"]
 
 
+def test_the_hall_of_fame_page_is_read_as_utf8_and_kept_for_a_month(tmp_path):
+    """Baseball-Reference serves the page without a charset; read as Latin-1, "José Méndez"
+    became "JosÃ© MÃ©ndez" and matched nobody."""
+    body = ('<table id="hof"><tbody>' + _hof_row(2006, "mendejo99", "José Méndez", "Player") + "</tbody></table>").encode("utf-8")
+
+    class Response:
+        content, encoding = body, "ISO-8859-1"
+        text = body.decode("latin-1")
+
+        def raise_for_status(self):
+            pass
+
+    class Session:
+        calls = 0
+
+        def get(self, url, **kwargs):
+            Session.calls += 1
+            assert url == H.HOF_URL
+            return Response()
+
+    assert H.parse_hof(H._hof_page(tmp_path, Session()))[0]["name"] == "José Méndez"
+    assert H.parse_hof(H._hof_page(tmp_path, Session()))[0]["name"] == "José Méndez" and Session.calls == 1   # the copy on disk
+
+
 @pytest.fixture
 def honored(tmp_path, monkeypatch):
     """honors.json for the fixture's Judge and Ohtani, in a folder of its own."""

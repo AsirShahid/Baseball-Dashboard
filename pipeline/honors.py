@@ -224,7 +224,10 @@ def _hof_page(folder: Path, session) -> str:
     try:
         response = session.get(HOF_URL, headers={"User-Agent": BROWSER_AGENT}, timeout=TIMEOUT)
         response.raise_for_status()
-        if not parse_hof(response.text):
+        # The page is UTF-8 but is served without a charset, which requests reads as Latin-1:
+        # "José Méndez" came out as "JosÃ© MÃ©ndez" and matched nobody.
+        text = response.content.decode("utf-8", "replace")
+        if not parse_hof(text):
             raise ValueError("no Hall of Fame rows in the page")
     except Exception:
         if path.exists():           # an older copy is better than none
@@ -235,7 +238,7 @@ def _hof_page(folder: Path, session) -> str:
     tmp = path.with_suffix(".tmp")
     tmp.write_bytes(gzip.compress(response.content))
     tmp.replace(path)
-    return response.text
+    return text
 
 
 def fetch(output: Path, db_path: Path | None = None, bwar_root: Path | None = None, session=None,
