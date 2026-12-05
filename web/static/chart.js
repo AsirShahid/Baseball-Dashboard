@@ -744,20 +744,23 @@
     if (!players && !logos && state.labels !== "none") want = shown.length;
     if (!players && logos && state.labels === "standouts") want = 0;
     if (players && state.team && state.labels === "standouts") want = state.only ? Math.min(shown.length, 40) : 0;   // the club's names, no others
+    // "More" never names fewer than Standouts does: with only one club on the chart, Standouts
+    // names up to 40 of its dots, so More names up to 60 (it was 16 on a phone).
+    if (players && state.team && state.only && state.labels === "more") want = Math.min(shown.length, 60);
     var visible = shown.filter(function (r) { return r._in; });
     // The club's dots in order of how much they stand out on the whole chart (Ruth before a bench
     // player), a searched name first. Data order would name an arbitrary 24 of a club's hundreds.
     // With trajectories each line is named once, at its last season in its color; its other seasons
     // get no second label, and other standouts fill in around them.
     if (trails.length) visible = visible.filter(function (r) { return !r._path || r._end; });
-    var ranked = want >= visible.length ? visible : standoutOrder(visible, m, width - m.l - m.r, ph);
+    // Always ranked: when every dot is wanted, the ones that stand out still get first pick of the free space.
+    var ranked = standoutOrder(visible, m, width - m.l - m.r, ph);
     var ends = trails.filter(function (r) { return r._in; });
     var hitList = ranked.filter(function (r) { return r._hit && !r._end; });
     hitList.sort(function (a, b) { return !!b._found - !!a._found; });
     hitList = ends.concat(hitList);
     var hits = hitList.length;
-    var order = want >= visible.length ? ends.concat(visible.filter(function (r) { return !r._end; }))
-      : hitList.concat(ranked.filter(function (r) { return !r._hit && !r._end; }));
+    var order = hitList.concat(ranked.filter(function (r) { return !r._hit && !r._end; }));
     var boxes = [];
     function free(box) {
       if (box.x < m.l - 2 || box.x + box.w > width - 2 || box.y < m.t - 2 || box.y + box.h > m.t + ph + 2) return false;

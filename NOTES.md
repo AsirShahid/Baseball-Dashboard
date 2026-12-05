@@ -912,3 +912,13 @@ chart; and click Teams while looking at, say, K% against Contact% and see those 
   production containers.
 - Deployed 2026-12-04 17:41:06 UTC (12:41 PM ET). Rollback: `docker tag baseball-site:pre-lghl-20261204
   baseball-site:latest`, then `docker compose up -d --no-deps --no-build baseball-dashboard`.
+
+## More labels vs Standouts on a one-club chart (2026-12-05)
+
+- With a club selected and "only" on, Standouts named up to 40 of its dots but More fell back to
+  16 (phone) / 36, so More showed fewer names. More now asks for up to 60 there.
+- Labels were also placed in data order whenever every dot was wanted (More/All/club charts), so
+  space went to arbitrary names. They are now always placed in standout order.
+- Checked on production (Yankees only, 2017-2026, AVG vs wRC+, phone width): 23 / 23 / 23 names for
+  Standouts / More / All (space-limited, same set); league-wide 8 / 16 / 30.
+- Rollback image `baseball-site:pre-moreLabels-20261205`.
