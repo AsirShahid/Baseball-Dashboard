@@ -14,7 +14,7 @@ front-end framework. Live at [baseball.asir.dev](https://baseball.asir.dev).
 - **Teams**: FanGraphs' team totals in the same six views, with records.
 - **Player** and **team** pages: career tables with the majors' leaders in bold, per-club
   lines for traded players, a WAR-by-season chart, rosters, franchise history.
-- **Compare**: up to four players side by side over any span.
+- **Compare**: up to four players side by side over any span, a bar under every number, careers by age, and a Share button that makes the board an image.
 - **Charts**: laid out like a Stathead finder (the search in a sentence, Statistical / Team / Biographical
   filter sections, a sortable results table). Any stat against any other (about 950 to pick from) for teams or players, in a
   season or a span; season-by-season points and trajectories, era-adjusted percentiles,

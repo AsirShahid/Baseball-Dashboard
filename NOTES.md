@@ -991,3 +991,48 @@ chart; and click Teams while looking at, say, K% against Contact% and see those 
   Rollback: `docker tag baseball-site:pre-heads-20261205 baseball-site:latest`, then
   `docker compose up -d --no-build` from `vps-infra/stacks/baseball-dashboard` (the schema-8 code
   rebuilds the database on start; `heads/` and `heads.json` on the volume are then simply unused).
+
+## Compare: the basketball site's board, a Share image, careers by age (2026-12-05)
+
+Asked: "Let's fix the compare page ... make it look nicer and have a nice little
+share/download/copy button", for both sites. `web/compareboard.py`,
+`templates/_compare_board.html`, `static/compare.css`, `static/compare.js` and
+`static/chartimage.js` are the same files as on basketball.
+
+- Before: a plain table, names only, two columns spread over 1,280 px, and on a phone the fourth
+  player's column was off screen.
+- The board: a column per pick with his headshot (the ones kept on this server, `/heads/`; initials
+  when there is none), name, and his seasons in the span (his team for a single season), an x that
+  removes him; under every number a bar in the column's colour; the row's best in green. On a phone
+  the label column shrinks to the stat's name, so four columns fit 360 px with no sideways scroll.
+- A Commons photo is never shown here (`charts._compare_photo`): it needs the credit line that only
+  the player page carries, and the Share image could not carry it.
+- Best is judged as shown (two numbers that read the same both win; a row where everyone reads the
+  same has no winner). Bars run on a track from the row's lowest value (or zero) to its highest (or
+  zero), so negative BaseRunning or Fielding runs grow leftwards from zero.
+- Under the board (beside it from 1,100 px with one or two picks): whole careers by age, so Ruth
+  and Judge share an axis. Hitters: fWAR, wRC+, home runs. Pitchers: fWAR, ERA+, K-BB%. A rate is
+  left out for a season under 100 PA or 20 IP (`COMPARE_TREND_FLOOR`); the span picker does not
+  change these charts.
+- Share (top right of the board): Download PNG, Copy image, Share... where the browser shares files
+  (Safari on iPad, Chrome on Android), Copy link, and Share link... where it shares text only
+  (Firefox on Android). The image is `compareboard.card()`, an SVG the server draws into the page
+  (hidden), made a PNG by chartimage.js under the title ("A vs B"), "Batting · 2016–2026" and
+  "baseball.asir.dev · Data: FanGraphs, Baseball-Reference (bWAR)".
+- `charts.compare` builds the board and its links (it runs inside the request), so `views.compare`
+  is unchanged. `svg.trend`: `ticks`, the last label ends at the chart's edge, the label before it
+  steps aside, and a chart of counts does not dip below zero.
+- Done beside the headshots work of the same afternoon (another session, commits 93e9793 and
+  26a9136): written in a git worktree, rebased onto those commits, and the image built from a
+  `git archive` of main, not from the working folder.
+- Tests: `tests/test_compare.py` (5); `pytest tests -q`: 142 passed.
+- Browser checks (`/home/ubuntu/archive/compare-page-20261205/`) on https://baseball.asir.dev after
+  the deploy: `ui_check.py mlb`, 20 checks at 412 and 1,366 px (every cell on screen with 2 and 4
+  columns, search adds a column, x removes one, Pitching, one season, photos loaded, no console
+  errors); `share_check.py`, 7 checks (PNG downloaded, Copy image leaves an image/png on the
+  clipboard, Copy link leaves the address, Share hands a stubbed share sheet one PNG file), and the
+  download in WebKit; the chart page's camera menu still has its two items. The real share sheet
+  and a real phone or iPad were not driven.
+- Deployed 2026-12-05 19:29:39 UTC (2:29 PM ET), site container only. Rollback: `docker tag
+  baseball-site:pre-compare-20261205 baseball-site:latest`, then `docker compose up -d --no-deps
+  --no-build baseball-dashboard` (that image is the headshots deploy of 19:23 UTC).
