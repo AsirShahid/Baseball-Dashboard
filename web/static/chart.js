@@ -38,7 +38,7 @@
     find: "", picks: [].concat(init.find || []).map(function (v) { return String(v).trim(); }).filter(Boolean), labels: init.labels || "standouts", only: init.only === "1" && !!init.team,
     ranges: parseRanges(init.f)
   };
-  var data = null, shown = [], pinned = null, hovered = null, loads = 0;
+  var data = null, shown = [], pinned = null, hovered = null, loads = 0, labelShort = "";
   // ------------------------------------------------------------ career year (Stathead's "Year (of player's career)")
   function yearEnd(raw) { var n = parseInt(raw, 10); return n && n >= -40 && n <= 40 ? String(n) : ""; }
   function nth(n) { var t = n % 100; return n + (t >= 11 && t <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" })[n % 10] || "th"); }
@@ -456,7 +456,7 @@
     $("zmode").hidden = !!az;
     $("hint").textContent = az
       ? "Drag to rotate \u00b7 pinch, Ctrl + scroll or +/\u2212 to zoom \u00b7 double-tap to reset"
-      : (dragMode === "box" ? "Drag a box to zoom" : "Drag to pan") +
+      : labelShort + (dragMode === "box" ? "Drag a box to zoom" : "Drag to pan") +
         " \u00b7 pinch or Ctrl + scroll to zoom \u00b7 double-tap to reset \u00b7 tap a dot for details";
   }
 
@@ -746,12 +746,16 @@
     trails = trails || [];
     var want = state.labels === "none" ? 0 : state.labels === "all" ? shown.length
       : state.labels === "more" ? (narrow ? 16 : 36) : (narrow ? 8 : 16);
-    if (!players && !logos && state.labels !== "none") want = shown.length;
+    // The menu means the same on every chart: Standouts a handful, More about twice that, All every
+    // dot that has room. Exceptions: a team chart of 40 or fewer dots names every team (logos name
+    // them under Standouts), and a highlighted club (not "only") names its players and no others.
+    // "Only" no longer names every club dot under Standouts, which made all three settings the same.
+    if (!players && !logos && state.labels !== "none" && shown.length <= 40) want = shown.length;
     if (!players && logos && state.labels === "standouts") want = 0;
-    if (players && state.team && state.labels === "standouts") want = state.only ? Math.min(shown.length, 40) : 0;   // the club's names, no others
-    // "More" never names fewer than Standouts does: with only one club on the chart, Standouts
-    // names up to 40 of its dots, so More names up to 60 (it was 16 on a phone).
-    if (players && state.team && state.only && state.labels === "more") want = Math.min(shown.length, 60);
+    // A highlighted club or league (not "only"): its dots are named first, and under Standouts only
+    // its dots are named. The setting still sets how many (8/16, 16/36, all that fit), so the club
+    // no longer takes a fixed 24 that filled a phone whatever the setting.
+    var hitsOnly = players && state.team && !state.only && state.labels === "standouts";
     var visible = shown.filter(function (r) { return r._in; });
     // The club's dots in order of how much they stand out on the whole chart (Ruth before a bench
     // player), a searched name first. Data order would name an arbitrary 24 of a club's hundreds.
@@ -764,8 +768,9 @@
     var hitList = ranked.filter(function (r) { return r._hit && !r._end; });
     hitList.sort(function (a, b) { return !!b._found - !!a._found; });
     hitList = ends.concat(hitList);
-    var hits = hitList.length;
-    var order = hitList.concat(ranked.filter(function (r) { return !r._hit && !r._end; }));
+    // Trajectory lines and searched names are named whatever the setting (up to 24).
+    var must = hitList.filter(function (r) { return r._end || r._found; }).length;
+    var order = hitsOnly ? hitList : hitList.concat(ranked.filter(function (r) { return !r._hit && !r._end; }));
     var boxes = [];
     function free(box) {
       if (box.x < m.l - 2 || box.x + box.w > width - 2 || box.y < m.t - 2 || box.y + box.h > m.t + ph + 2) return false;
@@ -773,7 +778,7 @@
     }
     // Place labels down the list until enough fit; a dot whose label has no
     // room gives its turn to the next one.
-    var limit = Math.max(want, Math.min(hits, 24)), placed = 0;
+    var limit = Math.max(want, Math.min(must, 24)), placed = 0;
     order.slice(0, limit * 8).forEach(function (r) {
       if (placed >= limit) return;
       var text = (players ? shortName(r.name, narrow) : r.team) + (data.split ? seasonTag(r) : "");
@@ -795,6 +800,10 @@
         }
       }
     });
+    // Say when names ran out of room, so All naming 23 of 53 dots is not a mystery.
+    var target = Math.min(limit, order.length);
+    labelShort = state.labels !== "none" && placed < target
+      ? placed + " of " + target.toLocaleString() + " names fit, zoom in for the rest \u00b7 " : "";
   }
 
   // Which dots get a name. Candidates come in turn from several lists, so the

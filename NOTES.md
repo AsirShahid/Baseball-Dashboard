@@ -913,15 +913,24 @@ chart; and click Teams while looking at, say, K% against Contact% and see those 
 - Deployed 2026-12-04 17:41:06 UTC (12:41 PM ET). Rollback: `docker tag baseball-site:pre-lghl-20261204
   baseball-site:latest`, then `docker compose up -d --no-deps --no-build baseball-dashboard`.
 
-## More labels vs Standouts on a one-club chart (2026-12-05)
+## Labels: one meaning per setting (2026-12-05)
 
-- With a club selected and "only" on, Standouts named up to 40 of its dots but More fell back to
-  16 (phone) / 36, so More showed fewer names. More now asks for up to 60 there.
-- Labels were also placed in data order whenever every dot was wanted (More/All/club charts), so
-  space went to arbitrary names. They are now always placed in standout order.
-- Checked on production (Yankees only, 2017-2026, AVG vs wRC+, phone width): 23 / 23 / 23 names for
-  Standouts / More / All (space-limited, same set); league-wide 8 / 16 / 30.
-- Rollback image `baseball-site:pre-moreLabels-20261205`.
+- Asir: Standouts, More and All gave the same 23 names on a Yankees-only chart. Causes: "only" made
+  Standouts name every club dot (asked for 40), a highlighted club took a fixed 24 names first under
+  every setting, and labels were placed in data order whenever every dot was wanted. On a phone
+  about 23-30 names fit, so all three settings hit the same ceiling.
+- Now (`labels2d` in `chart.js`): Standouts 8 (phone) / 16, More 16 / 36, All every dot that has
+  room, on every player chart. Highlighted club or league (not "only"): its dots go first and
+  Standouts names only them, at the same counts. Searched names and trajectory lines are named
+  under any setting (up to 24). A team chart of 40 or fewer dots names every team (was every team
+  at any size). Labels are always placed in standout order.
+- When names run out of room the hint under the chart starts "23 of 53 names fit, zoom in for the
+  rest".
+- Checked on production with `/home/ubuntu/archive/chart-labels-20261205/check_labels.py` (Chromium,
+  412 px and 1366 px), Standouts / More / All / None:
+  Yankees only 2017-26 AVG vs wRC+ (53 dots) 8/16/23/0 phone, 16/36/41/0 desktop; Yankees
+  highlighted (1,366 dots) 8/16/30/0 and 16/36/110/0; league 8/16/30/0 and 16/36/116/0.
+- Rollback image `baseball-site:pre-moreLabels-20261205` (before all of today's chart changes).
 
 ## Find adds a player to a club-only chart (2026-12-05)
 
