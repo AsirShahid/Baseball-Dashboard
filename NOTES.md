@@ -939,3 +939,42 @@ chart; and click Teams while looking at, say, K% against Contact% and see those 
   (note reads "on the Yankees only, plus the names you searched"). Percentile colors are ranked
   over that combined set. Checked on production: Yankees only 2017-2026 AVG vs OBP + Arraez = 58
   seasons (53 + his 5 qualified ones, 2022-26), all five labeled and highlighted.
+
+## Headshots kept on this server; percentile card opens on the latest full season; views redraw in place (2026-12-05)
+
+- Asir: Michael Soroka's page showed a home plate on navy instead of his photo. MLB's image server
+  sends that one placeholder (HTTP 200, the same bytes, md5 `a36efef7...` at w_192) for every
+  player on a 40-man roster since the lockout began (2026-12-02): all 40 Yankees, Judge, Soto,
+  Ohtani; mlb.com's own roster pages show it too. Retired players' headshots still came through.
+  `photos.py` only looked for a Commons photo on a 404, so these players got the placeholder.
+- `pipeline/headshots.py` (new) keeps every player's headshot on the data volume
+  (`/data/photos/heads/<sha1:16>.<ext>`, `heads.json`): MLB's at 192 px, asked without MLB's
+  default (404 = none). Bytes shared by 3+ players are a placeholder: never kept, remembered in
+  `heads.json`. A kept photo is replaced only by a different real one, never by a placeholder,
+  404 or error. Players MLB withholds get ESPN's headshot (a.espncdn.com combiner, cropped to
+  176x264, WebP ~7 KB), matched by id only: Smart Fantasy Baseball's id map (MLBID -> ESPNID) and
+  Wikidata P3541/P3571; disagreeing or shared ESPN ids are left out. Rechecks: MLB photo 28 days
+  (latest season) / 180; placeholder 7 (picks MLB's photos up again when the lockout ends); 404 7
+  (latest season) / 90; ESPN 60, miss 28. Runs weekly before `photos.py` and on a schema rebuild.
+- `photos.py` no longer asks MLB (no HEAD requests, `mlb.json` unused): Commons is for players with
+  no kept headshot. `build.py` (schema 9) writes kept headshots into `photos` as `/heads/<file>`
+  (artist MLB/ESPN, no page/license, so no credit line) ahead of Commons. The site serves
+  `/heads/<name>` from the volume with `immutable` caching; players with no photo get
+  `static/silhouette.svg` (was MLB's generic silhouette). The offline copy lists this season's
+  photos as one group of addresses; the service worker treats `/heads/` like `/logos/`.
+  The image now has Pillow (13.0.0), used only by the updater.
+- Percentile card default: an active player opened on his latest *qualified* season, so Soroka
+  (qualified only in 2019; 116 IP, 473 batters faced in 2026) opened on 2019. Now
+  `views.pct_default`: span, retired -> career, else his latest season meeting Baseball Savant's
+  percentile-rank bar (2.1 PA / 1.25 batters faced per team game; `row["regular"]`), else his latest
+  season. Soroka opens on 2026; a hitter hurt this year opens on last year.
+- Player and team pages: the table views (Standard, Advanced, ...) and the percentile Seasons menu
+  were links/menus that loaded the whole page. Now (`data-swap` on `mode_seg` and the menu,
+  `swapIn` in `app.js`) the page at the new address is fetched and only that section is replaced;
+  the address follows with `replaceState` (Back still leaves the page); any failure loads the
+  address normally. Sorting, the league-average toggle and the season-span taps are delegated
+  listeners, so a redrawn table keeps them. Leaderboards still load (their filters change everything).
+- Tests: `test_headshots.py` (3), photo, percentile-default and swap tests in `test_site.py`;
+  `pytest tests -q`: 137 passed. Browser check `/home/ubuntu/archive/baseball-headshots-20261205/check_swap.py`
+  on a candidate container: 18 of 18 in Chromium and WebKit (no reload, columns change, no jump,
+  sort / toggle / menu after a redraw, span load, team page, teams sort, no page errors).

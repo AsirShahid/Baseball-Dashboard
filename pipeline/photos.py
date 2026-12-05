@@ -1,10 +1,9 @@
-"""Player photos from Wikimedia Commons, for players MLB has no headshot of.
+"""Player photos from Wikimedia Commons, for players with no headshot kept on this server.
 
-The player page asks MLB's image server (img.mlbstatic.com) for a headshot by MLBAM id.
+Headshots from MLB (or ESPN while MLB withholds them) are kept by pipeline/headshots.py.
 MLB has none for most players who retired before about 2010 (Matt Stairs, 1992-2011, among
-them): asked without a default it answers 404, asked with one (as the page does) it sends its
-generic silhouette. For those players this module finds a freely licensed photo on Wikimedia
-Commons, so the page can show it with the credit its license asks for.
+them). For those players this module finds a freely licensed photo on Wikimedia Commons, so
+the page can show it with the credit its license asks for.
 
 1. Wikidata (SPARQL): every item with an image (P18) and an MLBAM (P3541), FanGraphs (P3574)
    or Baseball-Reference (P1825) id.
@@ -15,9 +14,8 @@ Commons, so the page can show it with the credit its license asks for.
    and Commons description both lack his surname (Wikidata's image is sometimes another
    player's: Jeff Schneider's was "Cal Ripken Jr. in 1993.jpg"), and an uncropped file whose
    name joins two people ("Joe Cobb and Ty Cobb.jpeg").
-3. Ask MLB for each matched player's headshot without the default (HEAD). 404: MLB has none.
-   Kept in mlb.json: a photo is asked again after 180 days, a 404 after 28 (7 for players in
-   the latest season, whose headshots MLB adds during the year).
+3. Players with a headshot kept by pipeline/headshots.py (heads.json, run first) are left out.
+   (Until 2026-12-05 this module asked MLB itself, with HEAD; mlb.json is no longer read.)
 4. Commons (imageinfo + extmetadata) for those players' files: size, type, artist, license.
    Of several files the most portrait one wins (the frame is 2:3); the thumbnail is the
    smallest standard width (Commons refuses others: 192px answers 400, and hotlinked
@@ -32,7 +30,6 @@ Commons, so the page can show it with the credit its license asks for.
 from __future__ import annotations
 
 import argparse
-import concurrent.futures as cf
 import csv
 import datetime as dt
 import gzip
@@ -47,6 +44,8 @@ import unicodedata
 from pathlib import Path
 from urllib.parse import unquote
 
+from . import headshots
+
 log = logging.getLogger("photos")
 
 # Wikimedia's 2026 API limits: 10 requests a minute without contact details in the User-Agent,
@@ -56,8 +55,6 @@ PAUSE = 1.0                           # seconds between Commons requests
 TIMEOUT = (15, 120)
 SPARQL = "https://query.wikidata.org/sparql"
 COMMONS_API = "https://commons.wikimedia.org/w/api.php"
-MLB_HEADSHOT = ("https://img.mlbstatic.com/mlb-photos/image/upload/w_192,q_auto:best/v1/people/"
-                "{}/headshot/67/current")
 QUERY = """SELECT ?item ?mlb ?fg ?br ?pic WHERE {
   ?item wdt:P18 ?pic .
   { ?item wdt:P3541 ?mlb } UNION { ?item wdt:P3574 ?fg } UNION { ?item wdt:P1825 ?br }
@@ -67,8 +64,6 @@ ASKED = 250                           # the width the imageinfo request asks for
 FRAME = (176, 264)                    # the player page's 88x132 photo at 2x
 SHOWN = {"image/jpeg", "image/png", "image/webp", "image/gif"}   # thumbnails in the same format
 THUMBED = SHOWN | {"image/tiff"}                                # Commons makes JPEG thumbnails
-MLB_RECHECK = {200: 180, 404: 28}     # days
-MLB_RECHECK_CURRENT = 7
 COMMONS_RECHECK = 60
 FILES = ("war_daily_bat.txt.gz", "war_daily_pitch.txt.gz")
 
@@ -264,18 +259,6 @@ def wikidata(session) -> list[dict]:
     return rows
 
 
-def mlb_status(session, mlbam: int) -> int | None:
-    for attempt in range(3):
-        try:
-            response = session.head(MLB_HEADSHOT.format(mlbam), timeout=(10, 20), allow_redirects=True)
-            if response.status_code in (200, 404):
-                return response.status_code
-        except Exception:
-            pass
-        time.sleep(1 + attempt)
-    return None
-
-
 def commons_info(session, titles: list[str]) -> dict:
     """{title: info} for up to 50 files; a missing file maps to None."""
     params = {"action": "query", "format": "json", "formatversion": 2, "prop": "imageinfo",
@@ -345,7 +328,7 @@ def _players(db: Path) -> tuple[list[tuple], set, dict]:
 
 
 def fetch(root: Path, db: Path, bwar_root: Path | None = None, session=None,
-          now: dt.datetime | None = None, workers: int = 16) -> bool:
+          now: dt.datetime | None = None) -> bool:
     """Refresh photos.json under root. True if it changed."""
     now = now or dt.datetime.now(dt.timezone.utc)
     today = now.date()
@@ -359,26 +342,11 @@ def fetch(root: Path, db: Path, bwar_root: Path | None = None, session=None,
     items = items_from_sparql(wikidata(session))
     matched = match(players, items, br_ids(bwar_root))
 
-    # MLB first: a player with an MLB headshot keeps it.
-    mlb = _load(root / "mlb.json")
-    def due(pid):
-        seen = mlb.get(str(mlbam_of[pid]))
-        if not seen:
-            return True
-        days = MLB_RECHECK_CURRENT if seen["s"] == 404 and pid in current else MLB_RECHECK[seen["s"]]
-        return (today - dt.date.fromisoformat(seen["t"])).days >= days
-    ask = sorted({mlbam_of[pid] for pid in matched if mlbam_of[pid] and due(pid)})
-    if ask:
-        log.info("photos: asking MLB about %d headshots", len(ask))
-        with cf.ThreadPoolExecutor(workers) as pool:
-            for m, status in zip(ask, pool.map(lambda m: mlb_status(session, m), ask)):
-                if status:
-                    mlb[str(m)] = {"s": status, "t": today.isoformat()}
-        _save(root / "mlb.json", mlb)
-    wanted = {pid: q for pid, q in matched.items()
-              if not mlbam_of[pid] or (mlb.get(str(mlbam_of[pid])) or {}).get("s") == 404}
+    # A kept headshot (MLB's, or ESPN's while MLB withholds his) comes first.
+    kept = headshots.chosen(root)
+    wanted = {pid: q for pid, q in matched.items() if not mlbam_of[pid] or int(mlbam_of[pid]) not in kept}
 
-    # Commons for the files of the players MLB has no headshot of.
+    # Commons for the files of the players with no kept headshot.
     commons = _load(root / "commons.json")
     titles = sorted({t for q in wanted.values() for t in items[q]["files"]})
     stale = [t for t in titles if t not in commons
@@ -420,7 +388,7 @@ def fetch(root: Path, db: Path, bwar_root: Path | None = None, session=None,
     _save(root / "photos.json", {"at": now.isoformat(timespec="seconds"), "players": photos, "pending": left,
                                  "counts": {"matched": len(matched), "mlb_missing": len(wanted),
                                             "photos": len(photos)}})
-    log.info("photos: %d players matched on Wikidata, %d of them without an MLB headshot, %d photos",
+    log.info("photos: %d players matched on Wikidata, %d of them without a kept headshot, %d photos",
              len(matched), len(wanted), len(photos))
     return photos != old
 

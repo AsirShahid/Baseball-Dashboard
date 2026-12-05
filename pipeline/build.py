@@ -30,11 +30,11 @@ from pathlib import Path
 
 import numpy as np
 
-from . import aggregate, bwar, catalog, photos, savant, teams
+from . import aggregate, bwar, catalog, headshots, photos, savant, teams
 from .text import search_key
 
 log = logging.getLogger("build")
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9            # 9: headshots kept on this server join the photos table (/heads/...)
 SOURCES = {
     "bat": "all_batting_stats", "pit": "all_pitching_stats",
     "tbat": "team_batting", "tpit": "team_pitching",
@@ -414,8 +414,11 @@ def build(csv_root: Path, stints_root: Path, output: Path, bwar_root: Path | Non
     bw = bwar.BWar(bwar_root if bwar_root is not None else output / "bwar")
     # Baseball Savant season files, also beside the database (pipeline/savant.py).
     sv = savant.Savant(savant_root if savant_root is not None else output / "savant")
-    # Commons photos for players MLB has no headshot of (pipeline/photos.py).
-    pictures = photos.load(photos_root if photos_root is not None else output / "photos")
+    # Headshots kept on this server (pipeline/headshots.py), then Commons photos for players with
+    # none (pipeline/photos.py).
+    photo_dir = photos_root if photos_root is not None else output / "photos"
+    pictures = photos.load(photo_dir)
+    heads = headshots.chosen(photo_dir)
     output.mkdir(parents=True, exist_ok=True)
     tmp = output / "baseball.sqlite.tmp"
     if tmp.exists():
@@ -580,6 +583,11 @@ def build(csv_root: Path, stints_root: Path, output: Path, bwar_root: Path | Non
          max(p["pos"], key=p["pos"].get) if p["pos"] else ("P" if p["ip"] > 0 else None),
          None if p["bwar"] is None else round(p["bwar"], 1))
         for pid, p in people.items() if pid is not None])
+    # A kept headshot is served from /heads/ (no credit line: page and license empty); it beats Commons.
+    for pid, person in people.items():
+        if pid is not None and person["mlbam"] and int(person["mlbam"]) in heads:
+            source, name = heads[int(person["mlbam"])]
+            pictures[pid] = {"url": f"/heads/{name}", "page": "", "artist": source, "license": "", "license_url": ""}
     con.executemany("INSERT INTO photos VALUES (?,?,?,?,?,?)", [
         (pid, ph["url"], ph["page"], ph["artist"], ph["license"], ph["license_url"])
         for pid, ph in sorted(pictures.items()) if pid in people])
@@ -609,6 +617,7 @@ def build(csv_root: Path, stints_root: Path, output: Path, bwar_root: Path | Non
     os.replace(tmp, output / "baseball.sqlite")
     summary = {"seconds": round(time.time() - started, 1), "players": len(people),
                "photos": sum(1 for pid in pictures if pid in people),
+               "headshots": sum(1 for pid in pictures if pid in people and pictures[pid]["url"].startswith("/heads/")),
                "files": sum(len(v) for v in seasons_seen.values()), "latest": latest,
                "size_mb": round((output / "baseball.sqlite").stat().st_size / 1e6, 1)}
     log.info("built %s", summary)

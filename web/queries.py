@@ -860,7 +860,8 @@ def player(pid: int, kind: str, mode: str) -> dict | None:
     # G and PA/IP always, so the summary line has them in every table mode; the count each rule
     # measures (batters faced for Savant's pitching rule) when a column needs it.
     rules = {c["rule"] for c in cols if c["rule"]}
-    counted = tuple(RULES[r][kind][0] for r in sorted(rules | {"q"}))
+    # Savant's count always: a season he met Savant's bar is where his percentile card opens (views.player).
+    counted = tuple(RULES[r][kind][0] for r in sorted(rules | {"q", "s"}))
     stats = tuple(dict.fromkeys(tuple(c["key"] for c in cols) + ("WAR", "G", "PA" if kind == BAT else "IP") + counted))
     found = db.rows("SELECT kind, season, i, team, age, pos, tg FROM rows WHERE pid = ? AND kind IN (?, ?) "
                     "ORDER BY season, kind", pid, kind, "s" + kind)
@@ -884,8 +885,10 @@ def player(pid: int, kind: str, mode: str) -> dict | None:
         # Does he meet each rule his columns use ('q' always: the mark beside the season)?
         meets = {rule: (values.get(RULES[rule][kind][0]) or 0) >= need_for(kind, r["season"], r["season"], r["tg"], rule)
                  for rule in rules | {"q"}}
+        regular = (values.get(RULES["s"][kind][0]) or 0) >= need_for(kind, r["season"], r["season"], r["tg"], "s")
         row = {"season": r["season"], "team": r["team"], "age": r["age"], "pos": r["pos"],
-               "values": values, "qualified": have >= need, "need": need, "stints": [], "led": set(), "ok": meets}
+               "values": values, "qualified": have >= need, "need": need, "stints": [], "led": set(), "ok": meets,
+               "regular": regular}
         for c in cols:
             v = values.get(c["key"])
             if v is None or (c["rule"] and not meets[c["rule"]]):

@@ -2,7 +2,7 @@
 {% import "_macros.html" as m with context %}
 {% block title %}{{ t.info.name }} {{ season }}{% endblock %}
 {% macro roster(kind, data, mode, param) %}
-<div class="section-head"><h2>{{ 'Hitters' if kind == 'bat' else 'Pitchers' }}</h2>{{ m.mode_seg(modes[kind], mode, param) }}</div>
+<div class="section-head"><h2>{{ 'Hitters' if kind == 'bat' else 'Pitchers' }}</h2>{{ m.mode_seg(modes[kind], mode, param, swap='t-' ~ kind) }}</div>
 <div class="table-wrap">
 <table class="stats sortable">
 <thead><tr><th class="t" data-key="name" data-type="text" data-dir="asc">Player</th><th data-key="age" data-dir="asc">Age</th>{{ m.heads(data.cols) }}</tr></thead>
@@ -41,8 +41,8 @@
   </div>
 </section>
 
-<section class="section">{{ roster('bat', t.rosters.bat, bmode, 'bmode') }}</section>
-<section class="section">{{ roster('pit', t.rosters.pit, pmode, 'pmode') }}</section>
+<section class="section" id="t-bat">{{ roster('bat', t.rosters.bat, bmode, 'bmode') }}</section>
+<section class="section" id="t-pit">{{ roster('pit', t.rosters.pit, pmode, 'pmode') }}</section>
 
 <section class="section">
   <div class="section-head"><h2>Franchise history</h2><span class="more">{{ t.history|length }} seasons</span></div>

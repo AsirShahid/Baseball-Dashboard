@@ -9,8 +9,67 @@
     return url;
   }
 
+  function address(url) {
+    return url.pathname + url.search.replace(/%2C/g, ",").replace(/%3A/g, ":");
+  }
+
+  // Player and team pages: a table's view (Standard, Advanced, ...) and the percentile season
+  // redraw that part of the page in place (data-swap="<its id>"): the page at the new address
+  // is fetched and only that part is taken, so nothing reloads and the page does not jump. The
+  // address follows (replaceState: Back still leaves the page). Anything unexpected (offline,
+  // an error, a sign-in page) loads the address the ordinary way.
+  function swapIn(url, id) {
+    var here = document.getElementById(id);
+    if (!here || !window.fetch || !window.DOMParser) { window.location.href = url; return; }
+    here.classList.add("swapping");
+    fetch(url, { credentials: "same-origin" }).then(function (response) {
+      var kind = response.headers.get("content-type") || "";
+      if (!response.ok || kind.indexOf("text/html") === -1) throw new Error("status " + response.status);
+      return response.text();
+    }).then(function (text) {
+      var next = new DOMParser().parseFromString(text, "text/html").getElementById(id);
+      if (!next) throw new Error("no #" + id);
+      here.replaceWith(next);
+      history.replaceState(history.state, "", url);
+      refreshSegLinks();
+      wire(next);
+    }).catch(function () { window.location.href = url; });
+  }
+
+  function segAddress(seg, value) {
+    var url = setParam(seg.dataset.param, value);
+    url.searchParams.delete("sort");
+    url.searchParams.delete("page");
+    return address(url);
+  }
+
+  // Every view link names the address as it now is (a new tab or a copied link keeps the others' views).
+  function refreshSegLinks() {
+    document.querySelectorAll(".seg[data-swap] a[data-value]").forEach(function (a) {
+      a.href = segAddress(a.parentNode, a.dataset.value);
+    });
+  }
+
+  document.addEventListener("click", function (event) {
+    var a = event.target.closest && event.target.closest(".seg[data-swap] a[data-value]");
+    if (!a || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (a.classList.contains("on")) return;
+    var seg = a.parentNode;
+    Array.prototype.forEach.call(seg.children, function (other) { other.classList.toggle("on", other === a); });
+    swapIn(segAddress(seg, a.dataset.value), seg.dataset.swap);
+  });
+
+  document.addEventListener("change", function (event) {
+    var control = event.target;
+    if (!control.matches || !control.matches("select[data-nav][data-swap]")) return;
+    var url = setParam(control.dataset.nav, control.value);
+    url.searchParams.delete("page");
+    swapIn(address(url), control.dataset.swap);
+  });
+
   // <select data-nav="season"> and <input type=date data-nav="date"> change the URL.
-  document.querySelectorAll("[data-nav]").forEach(function (control) {
+  document.querySelectorAll("[data-nav]:not([data-swap])").forEach(function (control) {
     var before = control.value;
     control.addEventListener("change", function () {
       var value = control.value;
@@ -89,33 +148,32 @@
     });
   });
 
-  // Click a header to sort; click again to flip.
-  document.querySelectorAll("table.sortable").forEach(function (table) {
-    var head = table.tHead && table.tHead.rows[table.tHead.rows.length - 1];
-    if (!head) return;
-    Array.prototype.forEach.call(head.cells, function (cell, index) {
-      if (!cell.dataset.key) return;
-      cell.addEventListener("click", function () {
-        var dir = cell.classList.contains("sorted")
-          ? (cell.classList.contains("asc") ? "desc" : "asc")
-          : (cell.dataset.dir || "desc");
-        if (table.hasAttribute("data-server-sort")) {
-          // More rows than one page (tables.py): the server sorts all of them.
-          var url = setParam("sort", cell.dataset.key);
-          url.searchParams.set("dir", dir);
-          url.searchParams.delete("page");
-          window.location.href = url.pathname + url.search.replace(/%2C/g, ",").replace(/%3A/g, ":");
-          return;
-        }
-        sortTable(table, index, dir, cell.dataset.type === "text");
-        syncSortBy(cell.dataset.key, dir);
-        Array.prototype.forEach.call(head.cells, function (other) {
-          other.classList.remove("sorted", "asc");
-        });
-        cell.classList.add("sorted");
-        if (dir === "asc") cell.classList.add("asc");
-      });
+  // Click a header to sort; click again to flip. One listener for the page, so a table drawn in
+  // place (swapIn) sorts too.
+  document.addEventListener("click", function (event) {
+    var cell = event.target.closest && event.target.closest("th[data-key]");
+    var table = cell && cell.closest("table.sortable");
+    var head = table && table.tHead && table.tHead.rows[table.tHead.rows.length - 1];
+    if (!head || cell.parentNode !== head) return;
+    var index = cell.cellIndex;
+    var dir = cell.classList.contains("sorted")
+      ? (cell.classList.contains("asc") ? "desc" : "asc")
+      : (cell.dataset.dir || "desc");
+    if (table.hasAttribute("data-server-sort")) {
+      // More rows than one page (tables.py): the server sorts all of them.
+      var url = setParam("sort", cell.dataset.key);
+      url.searchParams.set("dir", dir);
+      url.searchParams.delete("page");
+      window.location.href = address(url);
+      return;
+    }
+    sortTable(table, index, dir, cell.dataset.type === "text");
+    syncSortBy(cell.dataset.key, dir);
+    Array.prototype.forEach.call(head.cells, function (other) {
+      other.classList.remove("sorted", "asc");
     });
+    cell.classList.add("sorted");
+    if (dir === "asc") cell.classList.add("asc");
   });
 
   function sortTable(table, index, dir, text) {
@@ -375,70 +433,81 @@
 
   // Player pages: tap one season, then another, to see that span (?from=&to=).
   var bar = document.getElementById("spanbar");
-  var years = document.querySelectorAll("button.yr");
-  if (bar && years.length) {
-    var picked = null;
-    var clear = function () {
+  var picked = null;
+  function markPicked() {
+    document.querySelectorAll("button.yr").forEach(function (b) {
+      b.closest("tr").classList.toggle("pick", picked !== null && +b.dataset.season === picked);
+    });
+  }
+  if (bar) {
+    bar.querySelector("button").addEventListener("click", function () {
       picked = null;
       bar.hidden = true;
-      years.forEach(function (b) { b.closest("tr").classList.remove("pick"); });
-    };
-    bar.querySelector("button").addEventListener("click", clear);
-    years.forEach(function (button) {
-      button.addEventListener("click", function () {
-        var season = +button.dataset.season;
-        if (picked === null) {
-          picked = season;
-          years.forEach(function (b) { b.closest("tr").classList.toggle("pick", +b.dataset.season === season); });
-          bar.querySelector("span").textContent = season + " picked. Tap another season for the span, or " + season + " again for that season alone.";
-          bar.hidden = false;
-          return;
-        }
-        var url = new URL(window.location.href);
-        url.searchParams.set("from", Math.min(picked, season));
-        url.searchParams.set("to", Math.max(picked, season));
-        url.searchParams.delete("pseason");
-        var section = button.closest("section");
-        url.hash = section && section.id ? section.id : "";
-        window.location.href = url.toString();
-      });
+      markPicked();
+    });
+    document.addEventListener("click", function (event) {
+      var button = event.target.closest && event.target.closest("button.yr");
+      if (!button) return;
+      var season = +button.dataset.season;
+      if (picked === null) {
+        picked = season;
+        markPicked();
+        bar.querySelector("span").textContent = season + " picked. Tap another season for the span, or " + season + " again for that season alone.";
+        bar.hidden = false;
+        return;
+      }
+      var url = new URL(window.location.href);
+      url.searchParams.set("from", Math.min(picked, season));
+      url.searchParams.set("to", Math.max(picked, season));
+      url.searchParams.delete("pseason");
+      var section = button.closest("section");
+      url.hash = section && section.id ? section.id : "";
+      window.location.href = url.toString();
     });
   }
 
   // Player pages: "League average under every season" (remembered on this device).
-  var toggles = document.querySelectorAll("input[data-lgtoggle]");
-  if (toggles.length) {
-    var saved = false;
-    try { saved = window.localStorage.getItem("lgEvery") === "1"; } catch (e) { /* private mode */ }
-    var apply = function (on) {
-      document.querySelectorAll("table.lgtable").forEach(function (t) { t.classList.toggle("lg-every", on); });
-      toggles.forEach(function (box) { box.checked = on; });
-    };
-    apply(saved);
-    toggles.forEach(function (box) {
-      box.addEventListener("change", function () {
-        apply(box.checked);
-        try { window.localStorage.setItem("lgEvery", box.checked ? "1" : "0"); } catch (e) { /* ignore */ }
-      });
-    });
+  function lgSaved() {
+    try { return window.localStorage.getItem("lgEvery") === "1"; } catch (e) { return false; }   /* private mode */
   }
+  function lgApply(on) {
+    document.querySelectorAll("table.lgtable").forEach(function (t) { t.classList.toggle("lg-every", on); });
+    document.querySelectorAll("input[data-lgtoggle]").forEach(function (box) { box.checked = on; });
+  }
+  if (document.querySelector("input[data-lgtoggle]")) lgApply(lgSaved());
+  document.addEventListener("change", function (event) {
+    var box = event.target;
+    if (!box.matches || !box.matches("input[data-lgtoggle]")) return;
+    lgApply(box.checked);
+    try { window.localStorage.setItem("lgEvery", box.checked ? "1" : "0"); } catch (e) { /* ignore */ }
+  });
 
   // Pin the header cell above a pinned (sticky) name column too, so the headings
   // stay in line with the cells when a wide table scrolls sideways.
-  document.querySelectorAll("table.stats").forEach(function (table) {
-    var cell = table.querySelector("tbody td.name");
-    if (!cell || !table.tHead) return;
-    var index = 0;
-    for (var i = 0; i < cell.cellIndex; i++) index += cell.parentNode.cells[i].colSpan || 1;
-    Array.prototype.forEach.call(table.tHead.rows, function (row) {
-      var at = 0;
-      Array.prototype.some.call(row.cells, function (th) {
-        if (at === index) { th.classList.add("name"); return true; }
-        at += th.colSpan || 1;
-        return at > index;
+  function pinNameHeads(root) {
+    root.querySelectorAll("table.stats").forEach(function (table) {
+      var cell = table.querySelector("tbody td.name");
+      if (!cell || !table.tHead) return;
+      var index = 0;
+      for (var i = 0; i < cell.cellIndex; i++) index += cell.parentNode.cells[i].colSpan || 1;
+      Array.prototype.forEach.call(table.tHead.rows, function (row) {
+        var at = 0;
+        Array.prototype.some.call(row.cells, function (th) {
+          if (at === index) { th.classList.add("name"); return true; }
+          at += th.colSpan || 1;
+          return at > index;
+        });
       });
     });
-  });
+  }
+  pinNameHeads(document);
+
+  // A part drawn in place (swapIn) gets what the page set up on load.
+  function wire(root) {
+    pinNameHeads(root);
+    if (root.querySelector("input[data-lgtoggle]")) lgApply(lgSaved());
+    markPicked();
+  }
 })();
 
 // Home-screen app and offline use (web/sw.js). A page served from the offline copy

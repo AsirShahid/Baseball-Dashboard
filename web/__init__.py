@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import gzip
 import os
+import re
 from datetime import datetime
 from pathlib import Path
 
-from flask import Flask, render_template, request, send_from_directory
+from flask import Flask, abort, render_template, request, send_from_directory
 from markupsafe import Markup
 
 from pipeline import teams as T
@@ -20,6 +21,7 @@ NAV = [
     ("site.teams", "Teams"), ("site.compare", "Compare"), ("site.chart", "Charts"),
 ]
 _COMPRESSIBLE = ("text/", "application/json", "application/javascript", "image/svg+xml", "text/csv")
+HEAD_NAME = re.compile(r"[0-9a-f]{16}\.(png|jpg|webp)")
 
 
 def _asset_version() -> str:
@@ -74,12 +76,6 @@ def create_app(data_root=None) -> Flask:
     def logo_url(code, season=None):
         return queries.logo_url(code, season)
 
-    def headshot(mlbam, width=120) -> str:
-        if not mlbam:
-            return ""
-        return ("https://img.mlbstatic.com/mlb-photos/image/upload/d_people:generic:headshot:67:current.png/"
-                f"w_{width * 2},q_auto:best/v1/people/{mlbam}/headshot/67/current")
-
     def ramp(pct) -> str:
         """0-100 percentile -> red, orange, green (the chart's percentile colors)."""
         stops = ((229, 72, 77), (249, 115, 22), (70, 167, 88))
@@ -91,7 +87,7 @@ def create_app(data_root=None) -> Flask:
     app.jinja_env.filters.update(f=fmt.fmt, sv=fmt.sort_value, ordinal=ordinal, stamp=stamp,
                                  ip=fmt.ip_notation, ramp=ramp)
     app.jinja_env.globals.update(
-        asset=asset, url_with=url_with, NAV=NAV, svg=svg, logo_url=logo_url, headshot=headshot,
+        asset=asset, url_with=url_with, NAV=NAV, svg=svg, logo_url=logo_url,
         team_name=T.team_name, team_color=T.color, MULTI_TEAM=T.MULTI_TEAM, span_label=queries.span_label,
         has_endpoint=lambda name: name in app.view_functions,
     )
@@ -104,6 +100,15 @@ def create_app(data_root=None) -> Flask:
         response = send_from_directory(T.LOGO_DIR, name, max_age=86400 * 30)
         return response
 
+    # Headshots kept on this server (pipeline/headshots.py), named by their content: never change.
+    @app.route("/heads/<name>")
+    def heads(name):
+        if not HEAD_NAME.fullmatch(name):
+            abort(404)
+        response = send_from_directory(db.DATA_ROOT / "photos" / "heads", name, max_age=31536000)
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return response
+
     from . import pwa
     pwa.register(
         app, site="Baseball", description="MLB stats since 1871, from FanGraphs.",
@@ -112,7 +117,7 @@ def create_app(data_root=None) -> Flask:
         favorite_page="/team/{favorite}",
         shortcuts=[("Standings", "/standings"), ("Players", "/players"), ("Charts", "/chart"),
                    ("My team", "/team/{favorite}")],
-        image_paths=["/logos/"], image_hosts=["img.mlbstatic.com", "thumb.wikimedia.org", "upload.wikimedia.org"], data_paths=["/api/chart"],
+        image_paths=["/logos/", "/heads/"], image_hosts=["thumb.wikimedia.org", "upload.wikimedia.org"], data_paths=["/api/chart"],
     )
     # The full offline copy. The site is public, so the copy needs OFFLINE_KEY (web/offline.py).
     from . import offline
@@ -123,12 +128,9 @@ def create_app(data_root=None) -> Flask:
                                      ("pipeline", ROOT.parent / "pipeline")],
                          "logos.zip": [("Logos", T.LOGO_DIR)]},
         env=lambda: {"FAVORITE_TEAM": app.config["FAVORITE_TEAM"]},
-        # This season's players' photos, as the player page asks for them (about 15 KB each from
-        # MLB; Commons photos, for players MLB has none of, about 30 KB and listed whole).
-        photos=lambda: [{"url": headshot("{id}", 96), "each": 15500, "ids": [row["mlbam"] for row in db.rows(
-            "SELECT pid, mlbam FROM players WHERE last = ? AND mlbam IS NOT NULL ORDER BY mlbam", db.latest())
-            if not queries.photos().get(row["pid"])]},
-            {"url": "{id}", "each": 30000, "ids": [row["url"] for pid, row in sorted(queries.photos().items())
+        # This season's players' photos, as the player page asks for them: headshots kept here
+        # (/heads/, 7-11 KB) and Commons photos for players with none (about 30 KB).
+        photos=lambda: [{"url": "{id}", "each": 10000, "ids": [row["url"] for pid, row in sorted(queries.photos().items())
                                                    if (queries.people().get(pid) or {}).get("last") == db.latest()]}],
     )
 

@@ -2,7 +2,7 @@
 {% import "_macros.html" as m with context %}
 {% block title %}{{ p.name }}{% endblock %}
 {% macro career_table(kind, data, mode, param) %}
-<div class="section-head"><h2>{{ 'Hitting' if kind == 'bat' else 'Pitching' }}</h2>{{ m.mode_seg(modes[kind], mode, param) }}</div>
+<div class="section-head"><h2>{{ 'Hitting' if kind == 'bat' else 'Pitching' }}</h2>{{ m.mode_seg(modes[kind], mode, param, swap='t-' ~ kind) }}</div>
 {% if data.rows|length > 1 %}<label class="check lgtoggle"><input type="checkbox" data-lgtoggle> League average under every season</label>{% endif %}
 <div class="table-wrap">
 <table class="stats sortable lgtable">
@@ -40,8 +40,9 @@
 {% endmacro %}
 {% block main %}
 <div class="profile">
-  {% if p.photo %}<img class="photo" src="{{ p.photo.url }}" alt="" onerror="this.remove();document.getElementById('photo-credit').remove()">
-  {% elif p.mlbam %}<img class="photo" src="{{ headshot(p.mlbam, 96) }}" alt="" onerror="this.remove()">{% endif %}
+  {% if p.photo and p.photo.page %}<img class="photo" src="{{ p.photo.url }}" alt="" onerror="this.remove();document.getElementById('photo-credit').remove()">
+  {% elif p.photo %}<img class="photo" src="{{ p.photo.url }}" alt=""{% if p.photo.artist == 'ESPN' %} title="ESPN's headshot: MLB is withholding current players' photos"{% endif %} onerror="this.onerror=null;this.src='{{ asset('silhouette.svg') }}'">
+  {% else %}<img class="photo" src="{{ asset('silhouette.svg') }}" alt="" title="No photo of {{ p.name }}">{% endif %}
   <div>
     <h1>{{ p.name }}</h1>
     <div class="line">
@@ -60,7 +61,7 @@
     </div>
     {% endif %}
     <div class="line">{% for t in p.teams %}<span>{{ m.team(t.team, t.b, size=16) }} <span class="muted">{{ t.a }}{% if t.b != t.a %}&ndash;{{ t.b % 100 if t.b // 100 == t.a // 100 else t.b }}{% endif %}</span></span>{% endfor %}</div>
-    {% if p.photo %}{% set ph = p.photo %}<div class="line credit" id="photo-credit" title="MLB has no headshot of {{ p.name }}; this photo is from Wikimedia Commons">Photo: <a href="{{ ph.page }}" title="{{ ph.artist }}, on Wikimedia Commons">{{ 'Wikimedia Commons' if ph.artist == 'Unknown author' else ph.artist|truncate(48, true, '…', 0) }}</a>{% if ph.license %} · {% if ph.license_url %}<a href="{{ ph.license_url }}" rel="license">{{ ph.license }}</a>{% else %}{{ ph.license }}{% endif %}{% endif %}</div>{% endif %}
+    {% if p.photo and p.photo.page %}{% set ph = p.photo %}<div class="line credit" id="photo-credit" title="MLB has no headshot of {{ p.name }}; this photo is from Wikimedia Commons">Photo: <a href="{{ ph.page }}" title="{{ ph.artist }}, on Wikimedia Commons">{{ 'Wikimedia Commons' if ph.artist == 'Unknown author' else ph.artist|truncate(48, true, '…', 0) }}</a>{% if ph.license %} · {% if ph.license_url %}<a href="{{ ph.license_url }}" rel="license">{{ ph.license }}</a>{% else %}{{ ph.license }}{% endif %}{% endif %}</div>{% endif %}
   </div>
   <span style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
     {% if career %}<a class="btn" href="{{ career.url }}" title="{{ p.name }} against every qualified {{ career.who }}, {{ career.lo }}{% if career.hi != career.lo %}&ndash;{{ career.hi }}{% endif %}, with {{ p.name }} highlighted">Career charts</a>{% endif %}
@@ -69,10 +70,10 @@
 </div>
 
 {% if pct and pct.groups %}
-<section class="section card">
+<section class="section card" id="pct">
   <div class="section-head">
     <h2>Percentile ranks · {{ 'hitting' if pkind == 'bat' else 'pitching' }}</h2>
-    <span class="toolbar" style="margin:0"><select data-nav="pseason" aria-label="Seasons"><option value="career"{{ ' selected' if pchoice == 'career' }}>Career</option>{% if span %}<option value="span"{{ ' selected' if pchoice == 'span' }}>{{ span[0] }}&ndash;{{ span[1] }}</option>{% endif %}{% for s in pct_seasons %}<option value="{{ s }}"{{ ' selected' if pchoice == s|string }}>{{ s }}</option>{% endfor %}</select></span>
+    <span class="toolbar" style="margin:0"><select data-nav="pseason" data-swap="pct" aria-label="Seasons"><option value="career"{{ ' selected' if pchoice == 'career' }}>Career</option>{% if span %}<option value="span"{{ ' selected' if pchoice == 'span' }}>{{ span[0] }}&ndash;{{ span[1] }}</option>{% endif %}{% for s in pct_seasons %}<option value="{{ s }}"{{ ' selected' if pchoice == s|string }}>{{ s }}</option>{% endfor %}</select></span>
   </div>
   <div class="cols-2 pct-groups">
     {% for g in pct.groups %}

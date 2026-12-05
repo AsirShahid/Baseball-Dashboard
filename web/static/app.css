@@ -614,3 +614,6 @@ sup.cov { color: var(--accent); font-size: 9px; margin-left: 1px; vertical-align
 .plot .imgmenu button:hover, .plot .imgmenu button:focus-visible { background: var(--line-soft); outline: none; }
 .plot .imgmenu-status { color: var(--muted); font-size: 11.5px; padding: 3px 12px 5px; }
 .plot .imgmenu-status:empty { display: none; }
+
+/* A part of the page being redrawn in place (app.js swapIn). */
+.swapping { opacity: .55; pointer-events: none; transition: opacity .12s; }

@@ -126,19 +126,15 @@ def test_routes_need_the_key(site, manifest, data_root, monkeypatch):
     body = served.get_json()
     assert served.headers["Cache-Control"] == "no-store"
     assert body["version"] == manifest["version"] and "stamp" not in body and body["building"] is False
-    # This season's players' photos, as the player page asks for them.
-    group = body["photos"]["groups"][0]
-    assert len(group["ids"]) > 0 and body["photos"]["bytes"] == group["each"] * len(group["ids"]) + 30000
-    player = client.get("/player/15640").get_data(as_text=True)          # Aaron Judge, in the latest season
-    assert "{id}" in group["url"] and any(group["url"].replace("{id}", str(i)) in player for i in group["ids"])
-    # A Commons photo (tests/fixtures/photos: Kyle Tucker) is listed whole, and not as MLB's.
-    commons = body["photos"]["groups"][1]
-    tucker = client.get("/player/18345").get_data(as_text=True)
-    assert commons["url"] == "{id}" and len(commons["ids"]) == 1 and f'src="{commons["ids"][0]}"' in tucker
-    tucker_mlbam = sqlite3.connect(data_root / "baseball.sqlite").execute(
-        "SELECT mlbam FROM players WHERE pid = 18345").fetchone()[0]
-    assert tucker_mlbam and tucker_mlbam not in group["ids"]
-    assert body["photos"]["count"] == len(group["ids"]) + 1
+    # This season's players' photos, as the player page asks for them: headshots kept here
+    # (tests/fixtures/photos: Judge's MLB one, Soto's ESPN one) and Kyle Tucker's Commons photo.
+    [group] = body["photos"]["groups"]
+    assert group["url"] == "{id}" and body["photos"]["bytes"] == group["each"] * len(group["ids"])
+    assert sorted(group["ids"]) == ["/heads/a7bad35ebfc6b4c7.webp", "/heads/c785dc6d213915cf.png",
+                                    "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Fixture_player.jpg/250px-Fixture_player.jpg"]
+    for pid, address in ((15640, "/heads/c785dc6d213915cf.png"), (20123, "/heads/a7bad35ebfc6b4c7.webp")):
+        assert f'src="{address}"' in client.get(f"/player/{pid}").get_data(as_text=True)
+    assert body["photos"]["count"] == 3
     plain = client.get(f"/offline/chunk/{sha}", headers=key)
     packed = client.get(f"/offline/chunk/{sha}", headers={**key, "Accept-Encoding": "gzip"})
     assert plain.status_code == packed.status_code == 200

@@ -430,6 +430,42 @@ def test_player_percentiles(app, client):
     assert "Percentile ranks" in html and "qualified AL and NL hitters in 2024" in html
 
 
+def test_percentile_card_opens_on_his_latest_full_workload():
+    """Savant's percentile-rank bar (2.1 PA / 1.25 batters faced per team game), not 'qualified'."""
+    from web.views import pct_default
+    # Michael Soroka, 2026-12-05: qualified only in 2019 (174.2 IP); 116 IP and 473 batters faced in 2026.
+    soroka = [{"season": 2018, "regular": False}, {"season": 2019, "regular": True},
+              {"season": 2020, "regular": False}, {"season": 2023, "regular": False},
+              {"season": 2024, "regular": True}, {"season": 2025, "regular": True}, {"season": 2026, "regular": True}]
+    assert pct_default(soroka, 2026, None) == "2026"
+    hurt = soroka[:-1] + [{"season": 2026, "regular": False}]        # 10 IP this year: last year's
+    assert pct_default(hurt, 2026, None) == "2025"
+    assert pct_default([{"season": 2026, "regular": False}], 2026, None) == "2026"    # a September call-up
+    assert pct_default(soroka[:3], 2026, None) == "career"                          # retired
+    assert pct_default(soroka, 2026, (2019, 2020)) == "span" and pct_default([], 2026, None) == ""
+
+
+def test_player_rows_say_whether_he_met_savants_bar(app):
+    from web import queries
+    with app.app_context():
+        skubal = (queries.player(SKUBAL, "pit", "standard") or {})["rows"][-1]
+        clase = (queries.player(21032, "pit", "standard") or {})["rows"][-1]      # Emmanuel Clase: 74.1 IP, 270 faced
+        tucker = (queries.player(TUCKER, "bat", "advanced") or {})["rows"][-1]    # 339 PA
+    assert skubal["season"] == 2024 and skubal["regular"] and skubal["qualified"]
+    assert clase["regular"] and not clase["qualified"]          # 270 >= 1.25 x 162 = 203; 74.1 < 162 IP
+    assert not tucker["regular"] and not tucker["qualified"]    # 339 < 2.1 x 162 = 341 PA
+
+
+def test_views_and_percentile_season_redraw_in_place(client):
+    html = page(client, f"/player/{SKUBAL}")
+    assert '<section class="section card" id="pct">' in html and 'data-nav="pseason" data-swap="pct"' in html
+    assert '<div class="seg" data-swap="t-pit" data-param="pmode">' in html and 'data-value="advanced"' in html
+    team = page(client, "/team/NYY?season=2024")
+    assert '<section class="section" id="t-bat">' in team and 'data-swap="t-bat" data-param="bmode"' in team
+    players = page(client, "/players")
+    assert "data-swap" not in players                 # a leaderboard view still loads the page
+
+
 def test_pre_1954_spans_keep_obp():
     """No sacrifice flies before 1954: Ruth's 1920-21 OBP is (H+BB+HBP)/(AB+BB+HBP)."""
     from pipeline import aggregate
@@ -1231,21 +1267,48 @@ def test_chart_find_takes_several_names(client):
     assert '"find": ["Arraez"]' in unescape(one) or '"find":["Arraez"]' in unescape(one)
 
 
-def test_player_photo_comes_from_commons_only_when_mlb_has_none(client, con):
-    # tests/fixtures/photos: Kyle Tucker stands in for a player MLB has no headshot of.
-    assert [tuple(r) for r in con.execute("SELECT pid, license FROM photos")] == [(TUCKER, "CC BY-SA 2.0")]  # 99999999 is not a player
+JUDGE_HEAD, SOTO_HEAD = "c785dc6d213915cf.png", "a7bad35ebfc6b4c7.webp"     # tests/fixtures/photos/heads
+
+
+def test_player_photos_are_kept_here_then_commons(client, con):
+    # tests/fixtures/photos: Judge has MLB's headshot kept here, Soto ESPN's (MLB withholds his),
+    # Kyle Tucker stands in for a player with neither (a Commons photo). 99999998/9 are not players.
+    assert [tuple(r) for r in con.execute("SELECT pid, url, artist, license FROM photos ORDER BY pid")] == [
+        (JUDGE, f"/heads/{JUDGE_HEAD}", "MLB", ""), (TUCKER, "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/"
+         "Fixture_player.jpg/250px-Fixture_player.jpg", "Keith Allison", "CC BY-SA 2.0"),
+        (SOTO, f"/heads/{SOTO_HEAD}", "ESPN", "")]
     html = page(client, f"/player/{TUCKER}")
     assert 'src="https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Fixture_player.jpg/250px-Fixture_player.jpg"' in html
-    assert "img.mlbstatic.com" not in html
     credit = re.search(r'<div class="line credit" id="photo-credit"[^>]*>(.*?)</div>', html).group(1)
     assert '<a href="https://commons.wikimedia.org/wiki/File:Fixture_player.jpg"' in credit and ">Keith Allison</a>" in credit
     assert '<a href="https://creativecommons.org/licenses/by-sa/2.0" rel="license">CC BY-SA 2.0</a>' in credit
     judge = page(client, f"/player/{JUDGE}")
-    assert "img.mlbstatic.com/mlb-photos/image/upload/d_people:generic:headshot" in judge and "photo-credit" not in judge
+    assert f'<img class="photo" src="/heads/{JUDGE_HEAD}"' in judge and "photo-credit" not in judge
+    soto = page(client, f"/player/{SOTO}")
+    assert f'src="/heads/{SOTO_HEAD}"' in soto and "title=\"ESPN's headshot" in soto and "photo-credit" not in soto
+    nobody = page(client, f"/player/{OHTANI}")      # no photo of any kind: the site's own silhouette
+    assert 'src="/static/silhouette.svg?v=' in nobody
+    for html in (judge, soto, nobody, page(client, f"/player/{TUCKER}")):
+        assert "mlbstatic" not in html and "espncdn" not in html
 
 
-def test_a_database_without_photos_still_shows_mlb_headshots(data_root, tmp_path):
-    """New code serving a schema-7 database (before the updater rebuilds it)."""
+def test_kept_headshots_are_served_for_good(client, data_root):
+    import shutil
+    folder = data_root / "photos" / "heads"
+    folder.mkdir(parents=True, exist_ok=True)
+    for name in (JUDGE_HEAD, SOTO_HEAD):
+        shutil.copy(FIXTURES / "photos" / "heads" / name, folder / name)
+    got = client.get(f"/heads/{JUDGE_HEAD}")
+    assert got.status_code == 200 and got.mimetype == "image/png"
+    assert got.get_data() == (FIXTURES / "photos" / "heads" / JUDGE_HEAD).read_bytes()
+    assert got.headers["Cache-Control"] == "public, max-age=31536000, immutable"
+    assert client.get(f"/heads/{SOTO_HEAD}").mimetype == "image/webp"
+    for bad in ("0000000000000000.png", "baseball.sqlite", "..%2Fbaseball.sqlite", "C785DC6D213915CF.png"):
+        assert client.get(f"/heads/{bad}").status_code == 404, bad
+
+
+def test_a_database_without_photos_shows_the_silhouette(data_root, tmp_path):
+    """New code serving a database built before the photos table (before the updater rebuilds it)."""
     import shutil
     from web import create_app
     shutil.copy(data_root / "baseball.sqlite", tmp_path / "baseball.sqlite")
@@ -1255,7 +1318,7 @@ def test_a_database_without_photos_still_shows_mlb_headshots(data_root, tmp_path
     c.close()
     old = create_app(tmp_path).test_client()
     html = page(old, f"/player/{TUCKER}")
-    assert "img.mlbstatic.com" in html and "photo-credit" not in html
+    assert "silhouette.svg" in html and "photo-credit" not in html and "mlbstatic" not in html
 
 
 # ---------- stat ranges on the chart (2026-12-03) ----------

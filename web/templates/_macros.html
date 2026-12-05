@@ -73,8 +73,9 @@
 {% if ranges.eras %}<div class="eras"{% if id %} id="{{ id }}"{% endif %} data-eras{{ ' hidden' if lo == hi }}><span>Eras</span>{% for e in ranges.eras %}{% if buttons %}<button type="button" data-lo="{{ e.lo }}" data-hi="{{ e.hi }}" title="{{ e.note }}">{{ e.name }}<small>{{ e.span }}</small></button>{% else %}<a class="{{ 'on' if lo == e.lo and hi == e.hi }}" href="{{ url_with(season=e.lo, to=e.hi, span=None) }}" title="{{ e.note }}">{{ e.name }}<small>{{ e.span }}</small></a>{% endif %}{% endfor %}</div>{% endif %}
 {%- endmacro %}
 
-{% macro mode_seg(modes, mode, param='mode') -%}
-<div class="seg">{% for key, pair in modes.items() %}<a class="{{ 'on' if key == mode }}" href="{{ url_with(**{param: key, 'sort': None}) }}">{{ pair[0] }}</a>{% endfor %}</div>
+{# swap: the id of the part of the page a pick redraws in place (app.js), instead of loading the page. #}
+{% macro mode_seg(modes, mode, param='mode', swap=None) -%}
+<div class="seg"{% if swap %} data-swap="{{ swap }}" data-param="{{ param }}"{% endif %}>{% for key, pair in modes.items() %}<a class="{{ 'on' if key == mode }}" href="{{ url_with(**{param: key, 'sort': None}) }}"{% if swap %} data-value="{{ key }}"{% endif %}>{{ pair[0] }}</a>{% endfor %}</div>
 {%- endmacro %}
 
 {% macro heads(columns, sort=None, asc=None) -%}

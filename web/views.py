@@ -205,6 +205,22 @@ def _career_charts(info: dict, main, pkind: str):
 
 
 
+def pct_default(rows: list[dict], latest: int, span) -> str:
+    """Where the percentile card opens. A picked span; a retired player's career; otherwise his
+    latest season with Baseball Savant's percentile-rank workload (2.1 PA or 1.25 batters faced per
+    team game: row["regular"]), else his latest season. Not his latest qualified season: few
+    pitchers reach 1 IP per team game now, so Michael Soroka (116 IP in 2026) opened on 2019."""
+    seasons = [r["season"] for r in rows]
+    if span:
+        return "span"
+    if not seasons:
+        return ""
+    if max(seasons) < latest and len(seasons) > 1:
+        return "career"
+    regular = [r["season"] for r in rows if r["regular"]]
+    return str(max(regular) if regular else max(seasons))
+
+
 @bp.route("/player/<int:pid>")
 def player(pid: int):
     info = queries.player_info(pid)
@@ -235,17 +251,7 @@ def player(pid: int):
                     inside = tuple((season, group) for season, group in table["pairs"] if span[0] <= season <= span[1])
                     span_rows[kind]["league"] = queries.league_over(kind, inside, tuple(c["key"] for c in table["cols"]))
     pct_seasons = [r["season"] for r in reversed(main["rows"])] if main else []
-    qualified = [r["season"] for r in reversed(main["rows"]) if r["qualified"]] if main else []
-    choice = request.args.get("pseason", "")
-    # A retired player opens on his career; an active one on his latest qualified season.
-    retired = bool(pct_seasons) and max(pct_seasons) < queries.seasons()[0]
-    if not choice:
-        if span:
-            choice = "span"
-        elif retired and len(pct_seasons) > 1:
-            choice = "career"
-        else:
-            choice = str(qualified[0] if qualified else (pct_seasons[0] if pct_seasons else ""))
+    choice = request.args.get("pseason", "") or pct_default(main["rows"] if main else [], queries.seasons()[0], span)
     pct = None
     if pct_seasons:
         seasons = sorted(pct_seasons)

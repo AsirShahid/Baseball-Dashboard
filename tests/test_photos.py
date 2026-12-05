@@ -141,7 +141,7 @@ def test_a_cache_from_before_descriptions_is_asked_again(tmp_path, monkeypatch):
     net = Network([binding("Q8", "Greg%20Goosen.jpg", mlb="800")] * 1200,
                   {800: 404}, {"File:Greg Goosen.jpg": info("Greg_Goosen.jpg", 1000, 1500, desc="Greg Goossen")})
     assert photos.fetch(tmp_path / "photos", db, None, session=net,
-                        now=dt.datetime(2026, 12, 4, tzinfo=dt.timezone.utc), workers=1)
+                        now=dt.datetime(2026, 12, 4, tzinfo=dt.timezone.utc))
     assert net.asked["commons"] == ["File:Greg Goosen.jpg"] and set(photos.load(tmp_path / "photos")) == {8}
 
 
@@ -201,7 +201,14 @@ class Network:
         return Response(self.mlb[mlbam])
 
 
-def test_fetch_uses_commons_only_where_mlb_has_no_headshot(tmp_path, monkeypatch):
+def kept(root, *mlbams):
+    """heads.json (pipeline/headshots.py) with an MLB headshot kept for these players."""
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "heads.json").write_text(json.dumps({"players": {
+        str(m): {"s": 200, "t": "2026-12-03", "f": f"{m:016x}.png"} for m in mlbams}}))
+
+
+def test_fetch_uses_commons_only_where_no_headshot_is_kept(tmp_path, monkeypatch):
     monkeypatch.setattr(photos.time, "sleep", lambda s: None)
     db = tmp_path / "baseball.sqlite"
     con = sqlite3.connect(db)
@@ -235,9 +242,10 @@ def test_fetch_uses_commons_only_where_mlb_has_no_headshot(tmp_path, monkeypatch
                                                   desc="Baltimore Orioles player Adam Jones with a broken bat")}
     net = Network(sparql, {100: 404, 200: 200, 300: 404, 400: 404, 500: 404, 600: 404, 700: 404, 800: 404, 900: 404}, files)
     now = dt.datetime(2026, 12, 3, tzinfo=dt.timezone.utc)
-    assert photos.fetch(tmp_path / "photos", db, bwar, session=net, now=now, workers=2)
+    kept(tmp_path / "photos", 200)
+    assert photos.fetch(tmp_path / "photos", db, bwar, session=net, now=now)
     got = photos.load(tmp_path / "photos")
-    # 1: MLB has none, the portrait of his two files. 2: MLB has one, so no Commons photo.
+    # 1: no headshot kept, the portrait of his two files. 2: one is kept, so no Commons photo.
     # 3: matched through his Baseball-Reference id. 4 and 5: a photo two people link to.
     # 6: the file does not name him. 7: the file names two people. 8: the file name misspells
     # him but its description names him. 9: the file and its description are someone else.
@@ -246,14 +254,14 @@ def test_fetch_uses_commons_only_where_mlb_has_no_headshot(tmp_path, monkeypatch
                       "page": "https://commons.wikimedia.org/wiki/File:One.jpg", "artist": "Keith Allison",
                       "license": "CC BY-SA 2.0", "license_url": "https://creativecommons.org/licenses/by-sa/2.0"}
     assert "File:Two.jpg" not in net.asked["commons"]
-    # A week later nothing is asked again: MLB's answers and Commons' details are kept.
+    # A week later nothing is asked again: Commons' details are kept, and MLB is never asked here.
     net.asked = {"mlb": [], "commons": []}
-    assert not photos.fetch(tmp_path / "photos", db, bwar, session=net, now=now + dt.timedelta(days=7), workers=2)
+    assert not photos.fetch(tmp_path / "photos", db, bwar, session=net, now=now + dt.timedelta(days=7))
     assert net.asked == {"mlb": [], "commons": []}
-    # A month later the 404s are asked again; MLB now has player 1, so his Commons photo goes.
-    net.mlb[100] = 200
-    assert photos.fetch(tmp_path / "photos", db, bwar, session=net, now=now + dt.timedelta(days=30), workers=2)
-    assert sorted(net.asked["mlb"]) == [100, 300, 400, 500, 600, 700, 800, 900]
+    # A month later a headshot of player 1 is kept, so his Commons photo goes.
+    kept(tmp_path / "photos", 100, 200)
+    assert photos.fetch(tmp_path / "photos", db, bwar, session=net, now=now + dt.timedelta(days=30))
+    assert net.asked == {"mlb": [], "commons": []}
     assert set(photos.load(tmp_path / "photos")) == {3, 8}
     counts = json.loads((tmp_path / "photos" / "photos.json").read_text())["counts"]
     assert counts == {"matched": 9, "mlb_missing": 7, "photos": 2}
@@ -283,8 +291,8 @@ def test_a_rate_limited_run_keeps_what_came_and_the_next_one_finishes(tmp_path, 
         return real(session, titles)
     monkeypatch.setattr(photos, "commons_info", second_call_limited)
     now = dt.datetime(2026, 12, 3, tzinfo=dt.timezone.utc)
-    assert photos.fetch(tmp_path / "photos", db, None, session=net, now=now, workers=2)
+    assert photos.fetch(tmp_path / "photos", db, None, session=net, now=now)
     assert len(photos.load(tmp_path / "photos")) == 50 and photos.pending(tmp_path / "photos") == 70
-    assert photos.fetch(tmp_path / "photos", db, None, session=net, now=now, workers=2)
+    assert photos.fetch(tmp_path / "photos", db, None, session=net, now=now)
     assert len(photos.load(tmp_path / "photos")) == 120 and photos.pending(tmp_path / "photos") == 0
     assert calls == [50, 50, 50, 20]      # the second run asks only for the 70 still missing
