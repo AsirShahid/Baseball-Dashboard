@@ -974,7 +974,20 @@ chart; and click Teams while looking at, say, K% against Contact% and see those 
   the address follows with `replaceState` (Back still leaves the page); any failure loads the
   address normally. Sorting, the league-average toggle and the season-span taps are delegated
   listeners, so a redrawn table keeps them. Leaderboards still load (their filters change everything).
+- First run (2026-12-05, 82 s with MLB's CDN warm): 21,373 players with an MLBAM id; 4,365 MLB
+  photos kept, 15,690 answered 404, 1,318 withheld (one placeholder, `ab073ac4bcebb282`); ESPN ids for
+  1,210 of the withheld (SFBB map 3,979 rows + Wikidata 7,264 pairs), 1,189 photos. Rebuilt photos
+  table: 12,742 rows, 5,554 served from `/heads/`. Commons now 7,188 (was 7,161).
+- Learned on the way: (1) SFBB's server answers a User-Agent containing "python-requests" with 406
+  (USER_AGENT drops it). (2) WebP `method=6` took 1.7 s a photo on this ARM host; `method=4` 13 ms for
+  5% more bytes. (3) The image's Python 3.12 has no `.webp` MIME type, so `/heads/` names each type
+  (`HEAD_TYPES`); without it the offline copy, which keeps only `image/*`, would skip ESPN photos.
 - Tests: `test_headshots.py` (3), photo, percentile-default and swap tests in `test_site.py`;
   `pytest tests -q`: 137 passed. Browser check `/home/ubuntu/archive/baseball-headshots-20261205/check_swap.py`
   on a candidate container: 18 of 18 in Chromium and WebKit (no reload, columns change, no jump,
-  sort / toggle / menu after a redraw, span load, team page, teams sort, no page errors).
+  sort / toggle / menu after a redraw, span load, team page, teams sort, no page errors); again on
+  https://baseball.asir.dev after deploy: 18 of 18 in both.
+- Deployed 2026-12-05 19:19 UTC (both containers; schema 9 rebuild), site again 19:24 UTC (MIME fix).
+  Rollback: `docker tag baseball-site:pre-heads-20261205 baseball-site:latest`, then
+  `docker compose up -d --no-build` from `vps-infra/stacks/baseball-dashboard` (the schema-8 code
+  rebuilds the database on start; `heads/` and `heads.json` on the volume are then simply unused).

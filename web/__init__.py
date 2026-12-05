@@ -22,6 +22,9 @@ NAV = [
 ]
 _COMPRESSIBLE = ("text/", "application/json", "application/javascript", "image/svg+xml", "text/csv")
 HEAD_NAME = re.compile(r"[0-9a-f]{16}\.(png|jpg|webp)")
+# Named here: the image's Python 3.12 sends .webp as application/octet-stream, which the offline
+# copy (only image/* is kept) and strict browsers refuse.
+HEAD_TYPES = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"}
 
 
 def _asset_version() -> str:
@@ -105,7 +108,8 @@ def create_app(data_root=None) -> Flask:
     def heads(name):
         if not HEAD_NAME.fullmatch(name):
             abort(404)
-        response = send_from_directory(db.DATA_ROOT / "photos" / "heads", name, max_age=31536000)
+        response = send_from_directory(db.DATA_ROOT / "photos" / "heads", name, max_age=31536000,
+                                       mimetype=HEAD_TYPES[name.rsplit(".", 1)[1]])
         response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         return response
 
