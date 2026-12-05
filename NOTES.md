@@ -1036,3 +1036,49 @@ share/download/copy button", for both sites. `web/compareboard.py`,
 - Deployed 2026-12-05 19:29:39 UTC (2:29 PM ET), site container only. Rollback: `docker tag
   baseball-site:pre-compare-20261205 baseball-site:latest`, then `docker compose up -d --no-deps
   --no-build baseball-dashboard` (that image is the headshots deploy of 19:23 UTC).
+
+## Honors: what a player won, and a Hall of Fame marker (2026-12-05)
+
+Asked, after the Compare rebuild: "add like awards, all star selections, etc to it too. And a hall
+of Fame market. That should go on the player page too?" ("market" read as marker). On both sites;
+`web/honors.py`, `templates/_honors.html`, `static/honors.css` and the Compare files are the same
+files as on basketball.
+
+- Player page: a gold "Hall of Fame 1936" marker beside the name, and under the header a chip per
+  honour with its count and years: "7× World Series champion 1915, 1916, 1918, 1923, ...",
+  "3× MVP 2022, 2024, 2025". Joe Torre's reads "Hall of Fame 2014 · manager": he played 18 seasons
+  and is in the Hall as a manager.
+- Compare: the marker under each pick's name ("HOF 1936" in a phone's column), and under the stats
+  a "Career honors" section: WS titles, MVP, Cy Young, All-Star, Gold Glove, Silver Slugger, each
+  only when one of the picks has it. Career totals whatever span is on show. A dash, not a zero,
+  when the award was first given after he retired (Ruth's Silver Slugger). The Share image carries
+  both; its source line becomes "FanGraphs, Baseball-Reference (bWAR, Hall of Fame), MLB (awards)".
+- Awards (`pipeline/honors.py`): MLB's Stats API, `/api/v1/awards/<id>/recipients`, 35 award ids,
+  joined on the MLBAM id. All 11,624 awards given found their player; nobody is matched by name.
+  World Series champions from 1903, MVP, Cy Young, Rookie of the Year, All-Star from 1933, Gold
+  Glove, Silver Slugger, Platinum Glove, WS/LCS/All-Star Game MVP, Hank Aaron Award, Reliever of
+  the Year, All-MLB, Comeback Player, Roberto Clemente.
+- MVP includes the Chalmers Award (1911 to 1914) and the League Awards (1922 to 1929), as
+  Baseball-Reference counts them, so Ruth has 1923. All-Star counts selections: two games a year
+  from 1959 to 1962, so Aaron has 25 in 21 seasons. J.D. Martinez's two Silver Sluggers of 2018
+  both count. The Edgar Martinez DH award is left out: the API has it from 2004 only.
+- Hall of Fame: Baseball-Reference's list (`/awards/hof.shtml`, one request, kept 30 days) for the
+  year and what each was inducted as; its ids are joined to MLBAM ids through the bWAR files.
+  MLB's own list has no "inducted as", dates five members by their election, not their induction,
+  and lacks eight members. Negro Leagues members have no MLBAM id on FanGraphs: matched by name and the seasons
+  Baseball-Reference lists (the same first and last season when two share a name: Joe Williams,
+  Willie Wells). Bill Foster is "Willie Foster" on FanGraphs (`ALIASES`). All 281 members
+  inducted as players are matched, plus 19 managers, 8 executives and 2 umpires who also played.
+- The page comes without a charset and `requests` read it as Latin-1: "José Méndez" matched
+  nobody on the first production run (307 members, not 310). It is decoded as UTF-8 now, with a test.
+- `honors.json` sits beside `baseball.sqlite` (155 KB, 3,346 players; in the offline copy too).
+  The updater rebuilds it once a week, after the build; a failed check waits for the next day.
+- Tests: `tests/test_honors.py` (8); `pytest tests -q`: 150 passed.
+- Browser checks (`/home/ubuntu/archive/honors-20261205/`) on https://baseball.asir.dev after the
+  deploy: `honors_check.py mlb`, 36 checks at 412 and 1,366 px in Chromium and WebKit (marker text
+  and colour, chips, nothing off screen, a player with no honours unchanged, the board's rows and
+  values, the marker under the right columns, the Share card); `ui_check.py mlb` (20) and
+  `share_check.py` (7) again. A real phone or iPad was not driven.
+- Deployed 2026-12-05 20:13:12 UTC (3:13 PM ET), site and updater. Rollback: `docker tag
+  baseball-site:pre-honors-20261205 baseball-site:latest`, then `docker compose up -d --no-deps
+  --no-build baseball-dashboard baseball-updater`. The old code ignores `honors.json`.
