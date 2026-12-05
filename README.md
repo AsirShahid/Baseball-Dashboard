@@ -17,7 +17,7 @@ front-end framework. Live at [baseball.asir.dev](https://baseball.asir.dev).
   carries a Hall of Fame marker and what he won (World Series, MVP, Cy Young, All-Star, Gold Glove
   and the rest, with the years), and ends with his salary by season, his current contract and his
   transactions (drafts, trades, signings, releases; injured-list moves and options on request).
-- **Compare**: up to four players side by side over any span, a bar under every number, career honors under the stats, careers by age, and a Share button that makes the board an image.
+- **Compare**: up to four players side by side over any span, a bar under every number (around a zero mark in the middle on a row with a negative, such as base running or fielding runs), career honors under the stats, careers by age, and a Share button that makes the board an image.
 - **Charts**: laid out like a Stathead finder (the search in a sentence, Statistical / Team / Biographical
   filter sections, a sortable results table). Any stat against any other (about 950 to pick from) for teams or players, in a
   season or a span; season-by-season points and trajectories, era-adjusted percentiles,

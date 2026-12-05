@@ -18,7 +18,12 @@ def test_compare_board(client):
     row = lambda head: board[board.index(f"<b>{head}</b>"):].split("</tr>")[0]
     assert re.search(r'<td class="c1 best"><span class="v">58</span>', row("HR"))          # Judge's 58 homers
     assert re.search(r'<td class="c2 best"><span class="v">59</span>', row("SB"))          # Ohtani's 59 steals
-    assert 'style="left:0.0%;width:100.0%"' in row("HR") and board.count('class="bar"') == board.count('class="v"')
+    assert 'style="left:0.0%;width:100.0%"' in row("HR") and board.count('class="bar') == board.count('class="v"')
+    # Judge's -0.5 base running runs against Ohtani's 9.7: zero is the mark in the middle of both bars.
+    assert ('<span class="v">-0.5</span><span class="bar mid"><i class="neg" style="right:50.0%;width:2.4%"></i></span>' in row("BaseRunning")
+            and '<span class="v">9.7</span><span class="bar mid"><i style="left:50.0%;width:50.0%"></i></span>' in row("BaseRunning"))
+    assert 'class="bar mid"' not in row("HR") and html.count('class="zero"') == 3     # the card: two marks for base running, one for fielding
+    assert "largest. A mark in the middle of a bar is zero: a positive runs right of it, a negative left. Totals" in html
     assert '<svg id="cmp-card"' in html and ">58</text>" in html and 'id="cmp-share"' in html
     for name in ("compare.css", "chartimage.js", "compare.js"):
         assert f"/static/{name}?v=" in html
@@ -79,3 +84,38 @@ def test_compareboard_marks_bars_and_card():
     card = str(board["card"])
     assert card.startswith('<svg id="cmp-card"') and card.count(">30.1</text>") == 2 and ">Ann One</text>" in card
     assert compareboard.build([], [])["card"] == ""
+
+
+def test_a_row_with_a_negative_is_drawn_around_a_zero_mark():
+    """Base running, fielding and +/- go below zero. Such a row puts zero in the middle of every
+    bar's track, with a mark: a positive runs right of it, a negative left. It used to run from the
+    row's lowest value to its highest with nothing marking zero, so -9.1 and +21.7 looked like 30%
+    and 70% of one bar."""
+    from web import compareboard
+    people = [{"name": name, "href": "/", "remove": "/"} for name in ("Aaron Judge", "Shohei Ohtani")]
+    row = lambda head, values, texts: {"head": head, "name": "", "better": True, "values": values, "texts": texts}
+    board = compareboard.build(people, [
+        row("BaseRunning", [-9.1, 21.7], ["-9.1", "21.7"]), row("Fielding", [39.3, -0.04], ["39.3", "0.0"]),
+        row("Def", [-50.0, -120.0], ["-50.0", "-120.0"]), row("Off", [-3.0, -0.01], ["-3.0", "0.0"]),
+        row("WAR", [63.4, 39.6], ["63.4", "39.6"]),
+    ], note="Green: the best. Bars: each number against the row's largest. Totals.")
+    where = lambda line: [(cell["left"], cell["width"], cell["right"]) for cell in line["cells"]]
+    running, fielding, defense, offense, war = board["rows"]
+    # +21.7 fills the right half; -9.1 is 9.1/21.7 of the left half, held at the mark by its right end.
+    assert running["zero"] == 50.0 and where(running) == [(29.0, 21.0, 50.0), (50.0, 50.0, None)]
+    assert defense["zero"] == 50.0 and where(defense) == [(29.2, 20.8, 50.0), (0.0, 50.0, 50.0)]    # both below zero: both left
+    assert offense["zero"] == 50.0 and where(offense) == [(0.0, 50.0, 50.0), (50.0, 0.0, None)]     # reads 0.0: the mark alone
+    # -0.04 reads "0.0": nobody sees a negative, so the row stays an ordinary one, from the left edge.
+    assert fielding["zero"] is None and where(fielding) == [(0.0, 100.0, None), (0.0, 0.0, None)]
+    assert war["zero"] is None and where(war) == [(0.0, 100.0, None), (0.0, 62.5, None)]
+    assert board["note"] == ("Green: the best. Bars: each number against the row's largest. "
+                             "A mark in the middle of a bar is zero: a positive runs right of it, a negative left. Totals.")
+    card = str(board["card"])
+    assert card.count('class="zero"') == 6                                        # three rows around zero, two picks
+    # Two picks: a 150-wide track centred on 225.5 and 440.5. Judge's bar ends at his mark; Ohtani's starts at his.
+    assert '<rect x="194.0" y="158" width="31.5" height="4" rx="2" fill="#f97316"/>' in card
+    assert '<rect x="440.5" y="158" width="75.0" height="4" rx="2" fill="#38bdf8"/>' in card
+    assert '<line class="zero" x1="225.5" x2="225.5" y1="156" y2="164"' in card and '<line class="zero" x1="440.5" x2="440.5" y1="156"' in card
+    plain = compareboard.build(people, [row("HR", [1.0, 2.0], ["1", "2"])], note="Bars: against the largest.")
+    assert plain["note"] == "Bars: against the largest." and 'class="zero"' not in str(plain["card"])
+    assert compareboard.build(people, [row("BsR", [-1.0, 2.0], ["-1.0", "2.0"])])["note"] == compareboard.ZERO_NOTE

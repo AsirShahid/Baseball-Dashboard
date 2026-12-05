@@ -11,6 +11,10 @@ The same file runs on the basketball and baseball sites. A view hands over
 and build() returns what templates/_compare_board.html draws: each cell's text, whether it is
 the best of its row, and where its bar sits. card() is the same board as an SVG, which the
 Share button (static/compare.js, static/chartimage.js) turns into a PNG.
+
+A row with a negative number (base running, fielding, +/-) is drawn around zero: a mark in the
+middle of every track is zero, a positive's bar runs right of it and a negative's left, each
+against the largest size in the row. Such a row has "zero": 50.0, and a negative's cell "right".
 """
 
 from __future__ import annotations
@@ -23,6 +27,8 @@ COLORS = ["#f97316", "#38bdf8", "#a3e635", "#e879f9"]   # as --c1..--c4 in stati
 # The page's colours (static/app.css :root): the card is drawn outside the page's CSS.
 TEXT, DIM, MUTED, GOOD, RAISED, TRACK = "#e8edf5", "#aab3c5", "#717c91", "#3ecf8e", "#171e2c", "#232c3c"
 GOLD = "#e3b341"                                          # the Hall of Fame marker, as --gold in static/honors.css
+MIDDLE = 50.0                                             # where zero sits on a row with a negative
+ZERO_NOTE = "A mark in the middle of a bar is zero: a positive runs right of it, a negative left."
 
 
 def initials(name: str) -> str:
@@ -44,20 +50,39 @@ def _best(values, texts, better) -> set:
             if value is not None and text == top_text}
 
 
-def _bars(values) -> list:
-    """(left, width) of each value's bar in percent of a track that runs from the row's lowest
-    value (or zero) to its highest (or zero), so a negative +/- grows leftwards from zero."""
-    present = [value for value in values if value is not None]
-    low, high = min([0.0] + present), max([0.0] + present)
-    span = high - low
-    out = []
-    for value in values:
-        if value is None or not span:
-            out.append((0.0, 0.0))
-            continue
-        start, end = sorted(((0.0 - low) / span, (value - low) / span))
-        out.append((round(start * 100, 1), round((end - start) * 100, 1)))
-    return out
+def _reads_zero(text) -> bool:
+    """A number that shows as nothing but zeros ("0.0", "-0.0", "+0")."""
+    return not re.search(r"[1-9]", str(text))
+
+
+def _bars(values, texts=None) -> tuple:
+    """([(left, width)] of each value's bar in percent of its track, where zero sits on it).
+
+    With no negative in the row, zero is the left edge (returned as None) and each bar runs
+    from it, against the row's largest. With a negative, zero is the middle of every track
+    (MIDDLE): a positive runs right of it and a negative left, each against the largest size in
+    the row, so +21.7 fills the right half and -9.1 is a shorter bar to the left of the mark.
+    Before, such a row ran from its lowest value to its highest with zero wherever that put it
+    and nothing to mark it: -9.1 and +21.7 looked like 30% and 70% of one bar.
+
+    Negative is as shown: -0.04 reads "0.0", so it does not turn a row around zero, and in a
+    row that is around zero a number that reads zero gets no bar, only the mark."""
+    texts = list(texts) if texts is not None else [None] * len(values)
+    zeros = [text is not None and _reads_zero(text) for text in texts]
+    present = [0.0 if zero else value for value, zero in zip(values, zeros) if value is not None]
+    if any(value < 0 for value in present):
+        reach = max(abs(value) for value in present)
+        out = []
+        for value, zero in zip(values, zeros):
+            if value is None or zero:
+                out.append((MIDDLE, 0.0))
+                continue
+            width = round(abs(value) / reach * MIDDLE, 1)
+            out.append((MIDDLE if value > 0 else round(MIDDLE - width, 1), width))
+        return out, MIDDLE
+    high = max([0.0] + present)
+    return [(0.0, 0.0) if value is None or not high else (0.0, round(max(value, 0.0) / high * 100, 1))
+            for value in values], None
 
 
 def build(entries, rows, sub: str = "", note: str = "", source: str = "") -> dict:
@@ -69,11 +94,16 @@ def build(entries, rows, sub: str = "", note: str = "", source: str = "") -> dic
             lines.append({"section": row["section"]})
             continue
         values, texts = row["values"][:len(people)], row["texts"][:len(people)]
-        best, bars = _best(values, texts, row.get("better", True)), _bars(values)
-        lines.append({"head": row["head"], "name": row.get("name") or "", "cells": [
-            None if value is None else {"text": texts[index], "best": index in best,
-                                        "left": bars[index][0], "width": bars[index][1]}
+        best, (bars, zero) = _best(values, texts, row.get("better", True)), _bars(values, texts)
+        lines.append({"head": row["head"], "name": row.get("name") or "", "zero": zero, "cells": [
+            None if value is None else {
+                "text": texts[index], "best": index in best, "left": bars[index][0], "width": bars[index][1],
+                # A negative's bar is held by its right end, at the mark, so its smallest size grows leftwards.
+                "right": MIDDLE if zero is not None and bars[index][1] and bars[index][0] < MIDDLE else None}
             for index, value in enumerate(values)]})
+    if any(line.get("zero") is not None for line in lines):       # said after the sentence about bars
+        about = re.search(r"Bars:[^.]*\.", note)
+        note = (f"{note[:about.end()]} {ZERO_NOTE}{note[about.end():]}" if about else f"{note} {ZERO_NOTE}").strip()
     board = {"entries": people, "rows": lines, "n": len(people), "sub": sub, "note": note,
              "source": source, "title": " vs ".join(person["name"] for person in people)}
     board["card"] = card(board)
@@ -173,7 +203,14 @@ def card(board) -> Markup:
             left = centre - track / 2
             parts.append(f'<rect x="{left:.1f}" y="{y + 21}" width="{track}" height="4" rx="2" fill="{TRACK}"/>')
             if cell["width"]:
-                parts.append(f'<rect x="{left + track * cell["left"] / 100:.1f}" y="{y + 21}" '
-                             f'width="{max(track * cell["width"] / 100, 2):.1f}" height="4" rx="2" fill="{people[index]["color"]}"/>')
+                size = max(track * cell["width"] / 100, 2)
+                start = left + track * (100 - cell["right"]) / 100 - size if cell.get("right") is not None \
+                    else left + track * cell["left"] / 100
+                parts.append(f'<rect x="{start:.1f}" y="{y + 21}" width="{size:.1f}" height="4" rx="2" '
+                             f'fill="{people[index]["color"]}"/>')
+            if row.get("zero") is not None:    # the zero mark, over the bar's end
+                middle = left + track * row["zero"] / 100
+                parts.append(f'<line class="zero" x1="{middle:.1f}" x2="{middle:.1f}" y1="{y + 19}" y2="{y + 27}" '
+                             f'stroke="{DIM}" stroke-width="1.5" stroke-linecap="round"/>')
     parts.append("</svg>")
     return Markup("".join(parts))

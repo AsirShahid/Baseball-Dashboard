@@ -1,6 +1,8 @@
 {# The Compare board (web/compareboard.py): one column per pick, one stat per row, a bar under each
-   number in the column's colour. The Share button's image is the hidden card at the end
-   (static/compare.js). The same file runs on the basketball and baseball sites. #}
+   number in the column's colour. A row with a negative number has a zero mark in the middle of
+   each bar (class "mid"): positives run right of it, negatives left. The Share button's image is
+   the hidden card at the end (static/compare.js). The same file runs on the basketball and
+   baseball sites. #}
 <section class="card cmp" id="cmp" style="--n:{{ board.n }}">
   <div class="cmp-top">
     <div class="cmp-ctx">{{ board.sub }}</div>
@@ -29,7 +31,7 @@
     <tr>
       <th scope="row" title="{{ r.name }}"><b>{{ r.head }}</b>{% if r.name %}<span>{{ r.name }}</span>{% endif %}</th>
       {% for c in r.cells %}
-      <td class="c{{ loop.index }}{{ ' best' if c and c.best }}">{% if c %}<span class="v">{{ c.text }}</span><span class="bar"><i style="left:{{ c.left }}%;width:{{ c.width }}%"></i></span>{% else %}<span class="v none">&ndash;</span>{% endif %}</td>
+      <td class="c{{ loop.index }}{{ ' best' if c and c.best }}">{% if c %}<span class="v">{{ c.text }}</span><span class="bar{{ ' mid' if r.zero is not none }}">{% if c.right is not none %}<i class="neg" style="right:{{ c.right }}%;width:{{ c.width }}%"></i>{% elif c.width or r.zero is none %}<i style="left:{{ c.left }}%;width:{{ c.width }}%"></i>{% endif %}</span>{% else %}<span class="v none">&ndash;</span>{% endif %}</td>
       {% endfor %}
     </tr>
     {% endif %}

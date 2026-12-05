@@ -54,8 +54,11 @@
 .cmp-table .v { display: block; font-size: 14.5px; font-weight: 550; line-height: 1.25; white-space: nowrap; }
 .cmp-table .v.none { color: var(--muted); font-weight: 400; }
 .cmp-table .best .v { color: var(--good); font-weight: 700; }
-.cmp-table .bar { position: relative; display: block; height: 4px; max-width: 170px; margin: 5px auto 0; border-radius: 2px; background: var(--line); overflow: hidden; }
+.cmp-table .bar { position: relative; display: block; height: 4px; max-width: 170px; margin: 5px auto 0; border-radius: 2px; background: var(--line); }
 .cmp-table .bar i { position: absolute; top: 0; bottom: 0; min-width: 2px; border-radius: 2px; background: var(--c); }
+/* A row with a negative number: the mark in the middle of each track is zero. A positive's bar runs
+   right of it and a negative's left (web/compareboard.py). */
+.cmp-table .bar.mid::after { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--dim); }
 .cmp-note { margin: 0; padding: 9px 16px 11px; border-top: 1px solid var(--line-soft); color: var(--muted); font-size: 12px; }
 /* The Share image's source: in the page (the image is drawn from its computed styles) but never seen. */
 .cmp-card-src { position: absolute; left: 0; top: 0; width: 0; height: 0; overflow: hidden; pointer-events: none; }
