@@ -1139,3 +1139,47 @@ same files as on basketball. The two sections sit at the foot of the page, under
 - Deployed 2026-12-05 21:06:29 UTC (4:06 PM ET), site and updater. Rollback: `docker tag
   baseball-site:pre-ledger-20261205 baseball-site:latest`, then `docker compose up -d --no-deps
   --no-build baseball-dashboard baseball-updater`. The old code ignores `ledger.sqlite`.
+
+## Compare: rows with a negative number are drawn around a zero mark (2026-12-05)
+
+Asked: "We need to fix the comparison bars for stats that go into the negative like base running
+and defense." (Earlier the same day: why does Ohtani's base running bar look like that, beside
+Judge's.) On both sites; `web/compareboard.py`, `templates/_compare_board.html`,
+`static/compare.css` and `static/compare.js` are the same files as on basketball.
+
+- What was wrong: a row with a negative ran from its lowest value to its highest, with zero
+  wherever that put it and nothing to mark it. Judge at -9.1 filled the left 30% of his track and
+  Ohtani at +21.7 the right 70% of his: the two looked like shares of one bar, Judge's like a short
+  positive bar, and Ohtani's as if its start were missing.
+- Now: on a row where a number shown is negative, zero is the middle of every track, with a mark
+  there (2 px, taller than the bar). A positive runs right of the mark and a negative left, each
+  against the largest size in the row: +21.7 fills the right half, -9.1 is 9.1/21.7 of the left
+  half. Both below zero (Dunn -129.9, Jeter -137.1 fielding runs): both run left. A number that
+  reads zero on such a row (Ohtani's 0.0 fielding runs beside Soto's -24.6) gets the mark alone.
+- A row with no negative is as before, from the left edge against the row's largest, so most of
+  the board has not changed. The price on a row around zero is half the length for each bar.
+- Negative is as shown: -0.04 reads "0.0" and does not turn a row around zero.
+- A negative's bar is held by its right end (`right:50%`), so the 2 px minimum of a very small
+  one grows leftwards, away from the mark, not across it (Judge's -0.5 in 2024).
+- The Share image draws the same (`card()`), with the mark as a line over the bar's end.
+- The note under the board gains one sentence when a row has a mark, straight after the one about
+  bars: "A mark in the middle of a bar is zero: a positive runs right of it, a negative left."
+  `compareboard.build` adds it, so the views' own notes are unchanged.
+- Also changed, not asked for in that message: the Share image's footer no longer starts with the
+  site's address ("baseball.asir.dev · Data: ..."), only the data source, as the chart images
+  have been since he asked for the address to be left off saved images. One line in `compare.js`.
+- Which rows: batting has Batting, BaseRunning and Fielding runs (and the WARs when someone is
+  below replacement). No pitching row went negative in the pairs tried.
+- Tests: `tests/test_compare.py` (a new test and four new assertions); `pytest tests -q`: 161
+  passed.
+- Browser checks (`/home/ubuntu/archive/compare-zero-20261205/`) on https://baseball.asir.dev
+  after the deploy, at 412 and 1,366 px in Chromium and WebKit: `zero_check.py` measures every
+  bar on five boards (the mark at the middle of the track, a negative ending at it, a positive
+  starting at it, each length its size against the row's largest, no mark on other rows, the note,
+  nothing off screen): 30 of 30 in each engine. Run against the old code first, it failed on
+  BaseRunning as it should. `ui_check.py mlb` (20) in both, counting tracks, not fills, under
+  every number; `share_check.py` (7). Before and after screenshots in the same folder. A real
+  phone or iPad was not driven.
+- Deployed 2026-12-05 22:28:53 UTC (5:28 PM ET), site and updater. Rollback: `docker tag
+  baseball-site:pre-zero-20261205 baseball-site:latest`, then `docker compose up -d --no-deps
+  --no-build baseball-dashboard baseball-updater`.
