@@ -1,0 +1,42 @@
+{# A player's salaries and transactions (web/ledger.py) for his page. The same file runs on the
+   basketball and baseball sites. Each site draws its own team cell:
+
+     {% call(code, season) led.salary(ledger) %}{{ m.team(code, season) }}{% endcall %} #}
+{% macro salary(l, title='Salary') %}
+{% if l and (l.pay or l.deal) %}
+<section class="section" id="salary">
+  <div class="section-head"><h2>{{ title }}</h2>{% if l.pay %}<span class="ledger-sum"><b>{{ l.pay.total_short }}</b> over {{ l.pay.seasons }} season{{ 's' if l.pay.seasons != 1 }}</span>{% endif %}</div>
+  {% if l.deal and l.deal.summary %}<p class="ledger-deal"><b>Contract</b> {{ l.deal.summary }}{% for note in l.deal.notes %}<span>{{ note }}</span>{% endfor %}</p>{% endif %}
+  <div class="table-wrap">
+  <table class="stats ledger-pay">
+  <thead><tr><th class="t">Season</th><th class="t">Team</th><th>Salary</th><th class="t ledger-barhead" aria-hidden="true"></th></tr></thead>
+  <tbody>
+  {% if l.pay %}{% for r in l.pay.rows %}
+  <tr><td class="t">{% if not r.again %}{{ r.label }}{% endif %}</td><td class="t">{% if r.team %}{{ caller(r.team, r.season) }}{% endif %}</td><td>{{ r.text }}</td><td class="t ledger-bar" aria-hidden="true"><i style="width:{{ r.share }}%"></i></td></tr>
+  {% endfor %}{% endif %}
+  {% if l.deal %}{% for r in l.deal.years %}
+  <tr class="ledger-ahead"><td class="t">{{ r.label }}</td><td class="t">{% if r.what %}<span class="chip">{{ r.what }}</span>{% endif %}</td><td>{{ r.text }}</td><td class="t ledger-bar" aria-hidden="true"></td></tr>
+  {% endfor %}{% endif %}
+  </tbody>
+  {% if l.pay and l.pay.rows|length > 1 %}<tbody><tr class="total fixed"><td class="t">Total</td><td class="t muted">{{ l.pay.seasons }} seasons listed</td><td>{{ l.pay.total }}</td><td class="t"></td></tr></tbody>{% endif %}
+  </table>
+  </div>
+  <p class="sub">{{ l.meta.salary_note }} {{ l.meta.salary_source }}</p>
+</section>
+{% endif %}
+{% endmacro %}
+
+{% macro moves(l) %}
+{% if l and l.moves %}
+<section class="section ledger-moves" id="transactions">
+  <div class="section-head"><h2>Transactions</h2></div>
+  {% if l.moves.hidden and l.moves.shown %}<label class="check ledger-toggle"><input type="checkbox" class="ledger-all"> Every move ({{ l.moves.count }}), with {{ l.meta.minor_label or 'roster moves' }}</label>{% endif %}
+  <ol class="ledger-list{{ ' every' if not l.moves.shown }}">
+  {% for r in l.moves.rows %}
+  <li{% if r.minor %} class="minor"{% endif %}><time datetime="{{ r.day|replace('-00', '') }}">{{ r.date }}</time><span class="chip">{{ r.kind }}</span><span class="what">{{ r.text }}</span></li>
+  {% endfor %}
+  </ol>
+  <p class="sub">{{ l.meta.moves_note }} {{ l.meta.moves_source }}</p>
+</section>
+{% endif %}
+{% endmacro %}

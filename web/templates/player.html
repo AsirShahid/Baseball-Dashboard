@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% import "_macros.html" as m with context %}
 {% import "_honors.html" as hon %}
+{% import "_ledger.html" as led %}
 {% block title %}{{ p.name }}{% endblock %}
-{% block head %}<link rel="stylesheet" href="{{ asset('honors.css') }}">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset('honors.css') }}"><link rel="stylesheet" href="{{ asset('ledger.css') }}">{% endblock %}
 {% macro career_table(kind, data, mode, param) %}
 <div class="section-head"><h2>{{ 'Hitting' if kind == 'bat' else 'Pitching' }}</h2>{{ m.mode_seg(modes[kind], mode, param, swap='t-' ~ kind) }}</div>
 {% if data.rows|length > 1 %}<label class="check lgtoggle"><input type="checkbox" data-lgtoggle> League average under every season</label>{% endif %}
@@ -118,5 +119,7 @@
 {% if data %}<section class="section" id="t-{{ kind }}">{{ career_table(kind, data, bmode if kind == 'bat' else pmode, 'bmode' if kind == 'bat' else 'pmode') }}</section>{% endif %}
 {% endfor %}
 <p class="sub">Tap one season and then another to see that span (it also adds the span to the percentile menu). Bold: led the majors that season (rates among qualified players). <span class="qmark">q</span> marks a qualified season. Seasons with more than one club show the split under the combined line.</p>
+{% call(code, year) led.salary(ledger) %}{{ m.team(code, year, size=16) }}{% endcall %}
+{{ led.moves(ledger) }}
 <div class="spanbar" id="spanbar" hidden><span></span><button type="button" class="btn">Cancel</button></div>
 {% endblock %}

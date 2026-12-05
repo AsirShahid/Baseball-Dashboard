@@ -1,0 +1,30 @@
+/* Salaries and transactions on the player page (templates/_ledger.html, web/ledger.py).
+   The same file runs on the basketball and baseball sites. */
+.ledger-sum { color: var(--muted); font-size: 13px; }
+.ledger-sum b { color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; }
+.ledger-deal { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0 0 10px; font-size: 13.5px; color: var(--text); }
+.ledger-deal b { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+.ledger-deal span { color: var(--muted); font-size: 12.5px; }
+table.ledger-pay { width: 100%; }
+table.ledger-pay td, table.ledger-pay th { white-space: nowrap; }
+table.ledger-pay th.ledger-barhead, table.ledger-pay td.ledger-bar { width: 45%; min-width: 90px; padding-left: 14px; }
+.ledger-bar i { display: block; height: 8px; min-width: 2px; border-radius: 4px; background: var(--accent); opacity: 0.75; }
+tr.ledger-ahead td { color: var(--muted); }
+tr.ledger-ahead .chip { font-size: 11px; }
+
+.ledger-toggle { margin: 0 0 10px; width: max-content; max-width: 100%; }
+.ledger-list { margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); overflow: hidden; }
+.ledger-list li { display: grid; grid-template-columns: 104px 96px 1fr; align-items: baseline; gap: 4px 12px; padding: 8px 12px; border-top: 1px solid var(--line);
+  font-size: 13.5px; line-height: 1.45; }
+.ledger-list li:first-child { border-top: 0; }
+.ledger-list li.minor { display: none; }
+.ledger-list.every li.minor, .ledger-moves:has(.ledger-all:checked) .ledger-list li.minor { display: grid; }
+.ledger-list li.minor .what { color: var(--muted); }
+.ledger-list time { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ledger-list .chip { justify-self: start; font-size: 11.5px; white-space: nowrap; }
+.ledger-list .what { color: var(--text); min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  table.ledger-pay th.ledger-barhead, table.ledger-pay td.ledger-bar { width: 28%; min-width: 56px; padding-left: 8px; }
+  .ledger-list li { grid-template-columns: auto 1fr; gap: 3px 10px; padding: 9px 11px; }
+  .ledger-list .what { grid-column: 1 / -1; }
+}

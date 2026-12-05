@@ -13,6 +13,7 @@ Loop:
 - once a week: headshots kept on this server (pipeline/headshots.py: MLB's, ESPN's while MLB
   withholds them), then Commons photos for players with neither (pipeline/photos.py);
 - once a week: awards, All-Star selections and the Hall of Fame (pipeline/honors.py);
+- once a week: salaries, current contracts and transactions (pipeline/ledger.py);
 - a rebuild whenever a file changed, or when the database is missing or
   older than the code's schema.
 """
@@ -26,7 +27,7 @@ import sqlite3
 import time
 from pathlib import Path
 
-from . import build, bwar, fetch, headshots, honors, photos, savant
+from . import build, bwar, fetch, headshots, honors, ledger, photos, savant
 
 log = logging.getLogger("updater")
 
@@ -119,6 +120,16 @@ def cycle(csv_root: Path, stints_root: Path, output: Path, now: dt.datetime | No
             state["honors_checked"] = week
         except Exception:
             log.exception("honors check failed; keeping the previous honors.json")
+    # Salaries, contracts and transactions (pipeline/ledger.py), once a week and after the build
+    # for the same reason. What it has already fetched is kept, so a failed try costs little.
+    if (state.get("ledger_checked") != week or not (output / ledger.FILE).exists()) and state.get("ledger_tried") != today:
+        state["ledger_tried"] = today
+        try:
+            report = ledger.build(output)
+            state["ledger_checked"] = week
+            log.info("ledger: %s", report)
+        except Exception:
+            log.exception("ledger build failed; keeping the previous ledger.sqlite")
     state["last_check"] = now.isoformat(timespec="seconds")
     save_state(output, state)
     return changed

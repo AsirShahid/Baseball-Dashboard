@@ -15,7 +15,8 @@ front-end framework. Live at [baseball.asir.dev](https://baseball.asir.dev).
 - **Player** and **team** pages: career tables with the majors' leaders in bold, per-club
   lines for traded players, a WAR-by-season chart, rosters, franchise history. A player's page
   carries a Hall of Fame marker and what he won (World Series, MVP, Cy Young, All-Star, Gold Glove
-  and the rest, with the years).
+  and the rest, with the years), and ends with his salary by season, his current contract and his
+  transactions (drafts, trades, signings, releases; injured-list moves and options on request).
 - **Compare**: up to four players side by side over any span, a bar under every number, career honors under the stats, careers by age, and a Share button that makes the board an image.
 - **Charts**: laid out like a Stathead finder (the search in a sentence, Statistical / Team / Biographical
   filter sections, a sortable results table). Any stat against any other (about 950 to pick from) for teams or players, in a
@@ -64,6 +65,22 @@ month for FanGraphs' recalculations, and rebuilds the database when anything cha
 Awards and the Hall of Fame (`pipeline/honors.py`, once a week) are kept beside the database
 in `honors.json`: award recipients from MLB's Stats API, joined on the MLB player id, and
 Hall of Fame members with what each was inducted as from Baseball-Reference's list.
+
+Salaries, contracts and transactions (`pipeline/ledger.py`, once a week) are kept beside the
+database in `ledger.sqlite` (written by `pipeline/ledgerdb.py`, read by `web/ledger.py`), with
+what was fetched in `ledger/`:
+
+| What | Source | Asked for |
+| --- | --- | --- |
+| Salary by season | the `salary` column of Baseball-Reference's daily WAR files | never: `pipeline/bwar.py` already has them |
+| Transactions through 2009 | Retrosheet's transaction file, ids matched with the Chadwick Bureau register | once (`ledger/retrosheet.json.gz`) |
+| Transactions from 2010 | MLB Stats API `/transactions`, a month at a time, and `/draft/<year>` | a month until three weeks after it ended |
+| Current contracts | FanGraphs RosterResource payroll pages, one per club | 30 pages a week; the previous contracts stay if one fails |
+
+Retrosheet asks for this notice wherever its data is used, and the site carries it on the About
+page and under every transaction list: "The information used here was obtained free of charge
+from and is copyrighted by Retrosheet. Interested parties may contact Retrosheet at
+www.retrosheet.org."
 
 ## Deploy
 
