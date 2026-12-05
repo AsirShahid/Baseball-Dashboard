@@ -1082,3 +1082,60 @@ files as on basketball.
 - Deployed 2026-12-05 20:13:12 UTC (3:13 PM ET), site and updater. Rollback: `docker tag
   baseball-site:pre-honors-20261205 baseball-site:latest`, then `docker compose up -d --no-deps
   --no-build baseball-dashboard baseball-updater`. The old code ignores `honors.json`.
+
+## Salary, contract and transactions on the player page (2026-12-05)
+
+Asked: "Let's add salary info/transaction history on the player pages too." On both sites;
+`web/ledger.py`, `templates/_ledger.html`, `static/ledger.css` and `pipeline/ledgerdb.py` are the
+same files as on basketball. The two sections sit at the foot of the page, under the career tables.
+
+- **Salary**: one row a season with the club, the figure and a bar, a total, and "$199.5M over 10
+  seasons" in the heading. Source: the `salary` column of Baseball-Reference's daily WAR files,
+  which `pipeline/bwar.py` already downloads, so no new request. 50,443 rows for 10,943 players,
+  1871 to 2026; 33,378 of them from 1985 on. Baseball-Reference has a figure for about half of all
+  player seasons (Ohtani's 2020 is missing), and a season without one is left out, which the note
+  under the table says. Its club code becomes the site's by a vote of the players who spent that
+  whole season with one club in both sources; no row was left without a club.
+- **Contract**: for a player under contract, a line over the table ("9 yr, $360M (2023-31) · Full
+  no-trade clause · Service time 10.051") and the seasons ahead in grey, with a chip for an option,
+  an opt-out or an arbitration year. Source: FanGraphs' RosterResource payroll pages, one per club,
+  read from the page's embedded data (the API behind it answers this server with an empty body).
+  722 players: 316 with a deal, 406 with only their years of club control ("1 yr, TBD (2027)" is
+  not shown as a deal). Ohtani's seasons ahead read $70,000,000 against Baseball-Reference's
+  $28,216,944 for 2024 to 2026: the first is the face value, the second discounts the deferred
+  $68M. The contract line says so ("$68 million deferred annually...") and About explains it.
+- **Transactions through 2009**: Retrosheet's transaction file (101,594 records back to 1873). It
+  holds codes, so the sentences are written here: "Purchased by the New York Yankees from the
+  Boston Red Sox for $100,000." A trade names who went with him and who came back, cash included,
+  and a player to be named is dated ("Joaquín Arias (sent Apr 23, 2004)"); his own line reads
+  "completing the trade of Feb 16, 2004". Clubs carry the name of the day (New York Highlanders
+  until 1913; Federal League clubs from Retrosheet's list of every code). A year or month nobody
+  recorded shows as "1905" or "Jul 1905". Retrosheet ids are matched to MLBAM and FanGraphs ids
+  with the Chadwick Bureau register. 71,478 lines for 15,164 players.
+- **Transactions from 2010**: MLB's transaction wire (Stats API `/transactions`, `sportId=1`), a
+  month at a time, in MLB's words, plus the draft from `/draft/<year>`. 151,535 lines for 5,697
+  players. 113,573 of them are injured-list moves, options, recalls, assignments and the like:
+  hidden until "Every move" is ticked (CSS only, `:has()`; no script). Number changes and All-Star
+  rosters are dropped (every player "changed number to 42" each April 15). 2010 is the seam
+  because the wire is thin before it: 31 items for July 2008, 1,098 for July 2010.
+- Found by looking at Edwin Jackson's page, not by a test: the wire gives a trade one id and lists
+  it once per player, so dropping repeated ids kept only the first man of each trade. Jackson had
+  no trades after 2009. Repeats are now the same id for the same player (2,178 trade lines came
+  back), with a test.
+- Retrosheet's notice ("The information used here was obtained free of charge from and is
+  copyrighted by Retrosheet...") is under every transaction list and on About.
+- `ledger.sqlite` sits beside `baseball.sqlite` (24 MB; in the offline copy too); what was fetched
+  is in `/data/ledger/` (6.6 MB). The updater rebuilds it once a week, after the build: the
+  Retrosheet file is read once and kept, a wire month is asked for again only until three weeks
+  after it ended, and the 30 payroll pages are read each week (the previous contracts stay if one
+  fails). The first build was seeded from this session's fetch, so production fetched nothing.
+- Not done: salaries are not on Compare, and there is no inflation adjustment.
+- Tests: `tests/test_ledger.py` (10); `pytest tests -q`: 160 passed.
+- Browser checks (`/home/ubuntu/archive/salary-tx-20261205/toggle_check.py`) on
+  https://baseball.asir.dev after the deploy: 20 of 20 at 412 and 1,366 px in Chromium and WebKit
+  for Ohtani, Edwin Jackson, Ruth, Judge and José Molina (nothing off screen, the minor moves
+  hidden, all shown after the tick). Screenshots in the same folder. A real phone or iPad was not
+  driven.
+- Deployed 2026-12-05 21:06:29 UTC (4:06 PM ET), site and updater. Rollback: `docker tag
+  baseball-site:pre-ledger-20261205 baseball-site:latest`, then `docker compose up -d --no-deps
+  --no-build baseball-dashboard baseball-updater`. The old code ignores `ledger.sqlite`.
