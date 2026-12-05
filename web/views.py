@@ -5,7 +5,7 @@ from flask import Blueprint, abort, current_app, jsonify, redirect, render_templ
 
 from pipeline import teams as T
 
-from . import charts, db, queries, ranges, tables
+from . import charts, db, honors, queries, ranges, tables
 
 bp = Blueprint("site", __name__)
 KINDS = {"bat": "Batting", "pit": "Pitching"}
@@ -269,6 +269,7 @@ def player(pid: int):
             pct = queries.percentiles(pid, pkind, season)
     career = _career_charts(info, main, pkind)
     return render_template("player.html", p=info, batting=batting, pitching=pitching, order=order, career=career,
+                           honors=honors.of(pid),
                            bmode=bmode, pmode=pmode, modes=queries.MODES, main=main, pkind=pkind,
                            pct=pct, pct_seasons=pct_seasons, pchoice=choice, span=span, span_rows=span_rows)
 

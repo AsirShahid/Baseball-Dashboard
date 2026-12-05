@@ -13,7 +13,7 @@ from markupsafe import Markup
 
 from pipeline import teams as T
 
-from . import db, eras, fmt, queries, svg
+from . import db, eras, fmt, honors, queries, svg
 
 ROOT = Path(__file__).resolve().parent
 NAV = [
@@ -123,11 +123,13 @@ def create_app(data_root=None) -> Flask:
                    ("My team", "/team/{favorite}")],
         image_paths=["/logos/", "/heads/"], image_hosts=["thumb.wikimedia.org", "upload.wikimedia.org"], data_paths=["/api/chart"],
     )
+    honors.where = lambda: db.DATA_ROOT / "honors.json"
     # The full offline copy. The site is public, so the copy needs OFFLINE_KEY (web/offline.py).
     from . import offline
     offline.register(
         app, site="Baseball", access="key", packages=offline.FLASK + ["numpy"],
-        data_files=lambda: [("baseball.sqlite", db.db_path())],
+        data_files=lambda: [("baseball.sqlite", db.db_path())] + [
+            (name, db.DATA_ROOT / name) for name in ("honors.json",) if (db.DATA_ROOT / name).exists()],
         bundles=lambda: {"app.zip": [("app.py", ROOT.parent / "app.py"), ("web", ROOT),
                                      ("pipeline", ROOT.parent / "pipeline")],
                          "logos.zip": [("Logos", T.LOGO_DIR)]},

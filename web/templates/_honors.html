@@ -1,0 +1,13 @@
+{# A player's awards and honours (web/honors.py) for his page: the Hall of Fame marker beside his
+   name, and what he won under it. The same file runs on the basketball and baseball sites. #}
+{% macro hall(h) %}{% if h and h.hof %}<span class="hof" title="{{ h.hof.title }}"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l2.9 6.2 6.6.8-4.9 4.6 1.3 6.6L12 17.4l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg>{{ h.hof.text }}</span>{% endif %}{% endmacro %}
+{% macro strip(h) %}
+{% if h and h.awards %}
+<ul class="honors" aria-label="Awards and honors">
+  {% for a in h.awards %}
+  <li{% if a.note %} title="{{ a.note }}"{% endif %}><b>{% if a.count > 1 %}<span class="n">{{ a.count }}&times;</span> {% endif %}{{ a.label }}</b>{% if a.detail %}<i>{{ a.detail }}</i>{% endif %}<span class="y">{{ a.years }}</span></li>
+  {% endfor %}
+</ul>
+{% if h.years %}<div class="honors-note">{{ h.years }}</div>{% endif %}
+{% endif %}
+{% endmacro %}

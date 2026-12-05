@@ -17,17 +17,22 @@
           <span class="cmp-name">{{ e.name }}</span>
         </a>
         <span class="cmp-meta">{% if e.team %}<a class="tlink" href="{{ e.team.href }}">{% if e.team.logo %}<img class="logo" src="{{ e.team.logo }}" width="16" height="16" alt="">{% endif %}<span>{{ e.team.text }}</span></a>{% endif %}{% if e.meta %}<span>{{ e.meta }}</span>{% endif %}</span>
+        {% if e.hof %}<span class="cmp-hof" title="{{ e.hof.title }}"><span class="w">{{ e.hof.text }}</span><span class="n">{{ e.hof.short }}</span></span>{% endif %}
       </th>
       {% endfor %}
     </tr></thead>
     <tbody>
     {% for r in board.rows %}
+    {% if r.section %}
+    <tr class="cmp-sec"><th scope="rowgroup" colspan="{{ board.n + 1 }}">{{ r.section }}</th></tr>
+    {% else %}
     <tr>
       <th scope="row" title="{{ r.name }}"><b>{{ r.head }}</b>{% if r.name %}<span>{{ r.name }}</span>{% endif %}</th>
       {% for c in r.cells %}
       <td class="c{{ loop.index }}{{ ' best' if c and c.best }}">{% if c %}<span class="v">{{ c.text }}</span><span class="bar"><i style="left:{{ c.left }}%;width:{{ c.width }}%"></i></span>{% else %}<span class="v none">&ndash;</span>{% endif %}</td>
       {% endfor %}
     </tr>
+    {% endif %}
     {% endfor %}
     </tbody>
   </table>

@@ -5,7 +5,7 @@ import numpy as np
 
 from pipeline import teams as T
 
-from . import compareboard, db, fmt, queries, ranges
+from . import compareboard, db, fmt, honors, queries, ranges
 
 PRESETS = {
     "team": [
@@ -571,14 +571,19 @@ def compare(pids, kind, lo, hi) -> dict:
                     "href": url_for("site.team", code=pl["team"], season=lo)}
         entries.append({"name": pl["name"], "href": url_for("site.player", pid=pl["pid"]),
                         "remove": url_with(p=",".join(str(other["pid"]) for other in players if other is not pl)),
-                        "photo": _compare_photo(pl["pid"]), "meta": meta, "team": team})
+                        "photo": _compare_photo(pl["pid"]), "meta": meta, "team": team,
+                        "hof": honors.hall(pl["pid"])})
+    # Under the stats: what each has won over his whole career, whatever span is on show.
+    won = honors.board_rows([pl["pid"] for pl in players], [people[pl["pid"]]["last"] for pl in players])
+    honored = won or any(entry["hof"] for entry in entries)
     board = compareboard.build(
         entries,
         [{"head": c["head"], "name": c["name"], "better": c["better"], "values": values[c["key"]],
-          "texts": [fmt.fmt(v, c["fmt"], c["key"]) for v in values[c["key"]]]} for c in columns],
+          "texts": [fmt.fmt(v, c["fmt"], c["key"]) for v in values[c["key"]]]} for c in columns] + won,
         sub=f"{'Batting' if kind == 'bat' else 'Pitching'} \u00b7 {queries.span_label(lo, hi)}",
-        note="Green: the best in its row. Bars: each number against the row's largest. Totals and rates over the chosen seasons.",
-        source="Data: FanGraphs, Baseball-Reference (bWAR)") if entries else None
+        note="Green: the best in its row. Bars: each number against the row's largest. Totals and rates over the chosen seasons."
+             + (" Honors are career totals; a dash is an award not yet given in his day." if won else ""),
+        source="Data: FanGraphs, Baseball-Reference (bWAR" + (", Hall of Fame), MLB (awards)" if honored else ")")) if entries else None
     ages, trends = _compare_trends(players, kind)
     return {"board": board, "ages": ages, "trends": trends,
             "trend_floor": "{1} {0}".format(*COMPARE_TREND_FLOOR[kind])}

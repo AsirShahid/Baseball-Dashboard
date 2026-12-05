@@ -13,8 +13,10 @@ front-end framework. Live at [baseball.asir.dev](https://baseball.asir.dev).
   and position filters and the qualified rule.
 - **Teams**: FanGraphs' team totals in the same six views, with records.
 - **Player** and **team** pages: career tables with the majors' leaders in bold, per-club
-  lines for traded players, a WAR-by-season chart, rosters, franchise history.
-- **Compare**: up to four players side by side over any span, a bar under every number, careers by age, and a Share button that makes the board an image.
+  lines for traded players, a WAR-by-season chart, rosters, franchise history. A player's page
+  carries a Hall of Fame marker and what he won (World Series, MVP, Cy Young, All-Star, Gold Glove
+  and the rest, with the years).
+- **Compare**: up to four players side by side over any span, a bar under every number, career honors under the stats, careers by age, and a Share button that makes the board an image.
 - **Charts**: laid out like a Stathead finder (the search in a sentence, Statistical / Team / Biographical
   filter sections, a sortable results table). Any stat against any other (about 950 to pick from) for teams or players, in a
   season or a span; season-by-season points and trajectories, era-adjusted percentiles,
@@ -58,6 +60,10 @@ DATA_ROOT=data flask --app app run
 The updater (`python -m pipeline.updater`) refreshes the season in progress hourly
 (FanGraphs' live split), checks daily in the off-season, refetches every season once a
 month for FanGraphs' recalculations, and rebuilds the database when anything changed.
+
+Awards and the Hall of Fame (`pipeline/honors.py`, once a week) are kept beside the database
+in `honors.json`: award recipients from MLB's Stats API, joined on the MLB player id, and
+Hall of Fame members with what each was inducted as from Baseball-Reference's list.
 
 ## Deploy
 

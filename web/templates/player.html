@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% import "_macros.html" as m with context %}
+{% import "_honors.html" as hon %}
 {% block title %}{{ p.name }}{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset('honors.css') }}">{% endblock %}
 {% macro career_table(kind, data, mode, param) %}
 <div class="section-head"><h2>{{ 'Hitting' if kind == 'bat' else 'Pitching' }}</h2>{{ m.mode_seg(modes[kind], mode, param, swap='t-' ~ kind) }}</div>
 {% if data.rows|length > 1 %}<label class="check lgtoggle"><input type="checkbox" data-lgtoggle> League average under every season</label>{% endif %}
@@ -44,7 +46,7 @@
   {% elif p.photo %}<img class="photo" src="{{ p.photo.url }}" alt=""{% if p.photo.artist == 'ESPN' %} title="ESPN's headshot: MLB is withholding current players' photos"{% endif %} onerror="this.onerror=null;this.src='{{ asset('silhouette.svg') }}'">
   {% else %}<img class="photo" src="{{ asset('silhouette.svg') }}" alt="" title="No photo of {{ p.name }}">{% endif %}
   <div>
-    <h1>{{ p.name }}</h1>
+    <h1>{{ p.name }}{{ hon.hall(honors) }}</h1>
     <div class="line">
       <span>{{ p.pos or ('P' if p.primary == 'pit' else '') }}</span>
       {% if p.bats or p.throws %}<span>{% if p.bats %}Bats {{ p.bats }}{% endif %}{% if p.bats and p.throws %} · {% endif %}{% if p.throws %}Throws {{ p.throws }}{% endif %}</span>{% endif %}
@@ -68,6 +70,7 @@
     <a class="btn" href="{{ url_for('site.compare', p=p.pid, kind=p.primary) }}">Compare</a>
   </span>
 </div>
+{{ hon.strip(honors) }}
 
 {% if pct and pct.groups %}
 <section class="section card" id="pct">

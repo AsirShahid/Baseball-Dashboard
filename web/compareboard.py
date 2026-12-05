@@ -3,8 +3,10 @@
 The same file runs on the basketball and baseball sites. A view hands over
 
   entries  up to four of {"name", "href", "remove", "photo" or "logo" (image URLs), "meta",
-           "team" ({"text", "logo", "href"}, optional)}
+           "team" ({"text", "logo", "href"}, optional),
+           "hof" ({"text", "short", "title"} from web/honors.py, optional)}
   rows     [{"head", "name", "better", "values": [number or None], "texts": [as shown]}]
+           and, between them, {"section": "Career honors"} to head the rows that follow
 
 and build() returns what templates/_compare_board.html draws: each cell's text, whether it is
 the best of its row, and where its bar sits. card() is the same board as an SVG, which the
@@ -20,6 +22,7 @@ from markupsafe import Markup, escape
 COLORS = ["#f97316", "#38bdf8", "#a3e635", "#e879f9"]   # as --c1..--c4 in static/compare.css
 # The page's colours (static/app.css :root): the card is drawn outside the page's CSS.
 TEXT, DIM, MUTED, GOOD, RAISED, TRACK = "#e8edf5", "#aab3c5", "#717c91", "#3ecf8e", "#171e2c", "#232c3c"
+GOLD = "#e3b341"                                          # the Hall of Fame marker, as --gold in static/honors.css
 
 
 def initials(name: str) -> str:
@@ -62,6 +65,9 @@ def build(entries, rows, sub: str = "", note: str = "", source: str = "") -> dic
               for index, entry in enumerate(entries[:len(COLORS)])]
     lines = []
     for row in rows:
+        if row.get("section"):
+            lines.append({"section": row["section"]})
+            continue
         values, texts = row["values"][:len(people)], row["texts"][:len(people)]
         best, bars = _best(values, texts, row.get("better", True)), _bars(values)
         lines.append({"head": row["head"], "name": row.get("name") or "", "cells": [
@@ -109,9 +115,11 @@ def card(board) -> Markup:
     top = 8
     name_y = top + 2 * radius + 28
     meta_y = name_y + (max(len(lines) for lines in names) - 1) * (size + 3) + 17
-    rows_y = meta_y + 16
-    step = 31
-    width, height = edge * 2 + label + column * count, rows_y + step * len(rows) + 6
+    hall_y = meta_y + 16                       # the Hall of Fame line, when a pick has one
+    rows_y = (hall_y if any(person.get("hof") for person in people) else meta_y) + 16
+    step, head = 31, 30                        # a row, and a section heading
+    width = edge * 2 + label + column * count
+    height = rows_y + sum(head if row.get("section") else step for row in rows) + 6
     track = min(column - 44, 150)
     parts = [f'<svg id="cmp-card" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
              f'width="{width}" height="{height}" role="img">', "<defs>"]
@@ -140,9 +148,19 @@ def card(board) -> Markup:
         meta = " \u00b7 ".join(text for text in ((person.get("team") or {}).get("text"), person.get("meta")) if text)
         if meta:
             parts.append(f'<text x="{centre:.1f}" y="{meta_y:.1f}" text-anchor="middle" font-size="11" fill="{MUTED}">{escape(meta)}</text>')
-    for number, row in enumerate(rows):
-        y = rows_y + number * step
+        if person.get("hof"):
+            hall = person["hof"]["text"] if column >= 178 else person["hof"]["short"]
+            parts.append(f'<text x="{centre:.1f}" y="{hall_y:.1f}" text-anchor="middle" font-size="11" font-weight="650" '
+                         f'fill="{GOLD}">{escape(hall)}</text>')
+    y = rows_y - step
+    for row in rows:
+        y += step
         parts.append(f'<line x1="{edge}" x2="{width - edge}" y1="{y}" y2="{y}" stroke="{TRACK}" stroke-width="1"/>')
+        if row.get("section"):
+            parts.append(f'<text x="{edge}" y="{y + 20}" font-size="10.5" font-weight="700" letter-spacing="0.8" '
+                         f'fill="{MUTED}">{escape(row["section"].upper())}</text>')
+            y += head - step                   # the next row starts a heading's height lower
+            continue
         parts.append(f'<text x="{edge}" y="{y + 20}" font-size="12" font-weight="650" fill="{DIM}">{escape(row["head"])}</text>')
         for index, cell in enumerate(row["cells"]):
             centre = centres[index]

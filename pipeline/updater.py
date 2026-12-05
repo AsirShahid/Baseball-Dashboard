@@ -12,6 +12,7 @@ Loop:
   they changed;
 - once a week: headshots kept on this server (pipeline/headshots.py: MLB's, ESPN's while MLB
   withholds them), then Commons photos for players with neither (pipeline/photos.py);
+- once a week: awards, All-Star selections and the Hall of Fame (pipeline/honors.py);
 - a rebuild whenever a file changed, or when the database is missing or
   older than the code's schema.
 """
@@ -25,7 +26,7 @@ import sqlite3
 import time
 from pathlib import Path
 
-from . import build, bwar, fetch, headshots, photos, savant
+from . import build, bwar, fetch, headshots, honors, photos, savant
 
 log = logging.getLogger("updater")
 
@@ -109,6 +110,15 @@ def cycle(csv_root: Path, stints_root: Path, output: Path, now: dt.datetime | No
         log.info("rebuilding (changed: %s)", {k: len(v) for k, v in changed.items()} or "schema")
         summary = build.build(csv_root, stints_root, output)
         state["last_build"] = {"at": now.isoformat(timespec="seconds"), **summary}
+    # Awards and the Hall of Fame (pipeline/honors.py), once a week and after the build, so this
+    # week's new players are matched. A failed check waits for tomorrow.
+    if (state.get("honors_checked") != week or not (output / honors.FILE).exists()) and state.get("honors_tried") != today:
+        state["honors_tried"] = today
+        try:
+            honors.fetch(output)
+            state["honors_checked"] = week
+        except Exception:
+            log.exception("honors check failed; keeping the previous honors.json")
     state["last_check"] = now.isoformat(timespec="seconds")
     save_state(output, state)
     return changed
