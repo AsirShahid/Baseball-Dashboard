@@ -4,6 +4,8 @@
  *   ChartImage.attach({button, svg, title(), sub(), name(), footer (text or a function)})
  * and the button opens a small menu: Download PNG, Copy image and, where the browser can share
  * files (Safari on iPad and iPhone, Chrome on Android), Share..., which offers Save to Photos.
+ * With link() (the Compare page: its address is the comparison) the menu ends with Copy link,
+ * and a browser that shares text but not files (Firefox on Android) gets Share link... instead.
  *
  * An SVG drawn into a canvas cannot load anything itself, so the copy that is drawn carries
  * everything inline: every element's computed style (the page's CSS variables resolved), team
@@ -153,14 +155,30 @@
     } catch (e) { return false; }
   }
 
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
+    return new Promise(function (resolve, reject) {   // no async clipboard (an http page, an old browser)
+      var box = document.createElement("textarea");
+      box.value = text; box.setAttribute("readonly", ""); box.style.position = "fixed"; box.style.opacity = "0";
+      document.body.appendChild(box); box.select();
+      var done = false;
+      try { done = document.execCommand("copy"); } catch (e) { done = false; }
+      box.remove();
+      done ? resolve() : reject(new Error("copy"));
+    });
+  }
+
   function attach(o) {
     var button = o.button, menu = document.createElement("div"), job = null, ready = null;
+    var address = typeof o.link === "function" ? o.link : null;   // not "link": the download below makes one
     menu.className = "imgmenu"; menu.hidden = true; menu.setAttribute("role", "menu");
     button.parentNode.style.position = "relative";
     button.parentNode.appendChild(menu);
     button.setAttribute("aria-haspopup", "menu"); button.setAttribute("aria-expanded", "false");
     var items = [["download", "Download PNG"], ["copy", "Copy image"]];
     if (canShareFiles()) items.push(["share", "Share\u2026"]);
+    else if (address && navigator.share) items.push(["sharelink", "Share link\u2026"]);
+    if (address) items.push(["link", "Copy link"]);
     var status = document.createElement("div");
     status.className = "imgmenu-status";
     items.forEach(function (it) {
@@ -189,6 +207,17 @@
       var act = e.target.dataset && e.target.dataset.act;
       if (!act || !job) return;
       e.stopPropagation();
+      if (act === "link") {
+        copyText(address()).then(function () { say("Link copied"); setTimeout(close, 900); },
+          function () { say("Copy was blocked; copy the address instead."); });
+        return;
+      }
+      if (act === "sharelink") {
+        navigator.share({ title: o.title(), url: address() }).then(close, function (err) {
+          if (err && err.name !== "AbortError") say("Sharing failed; use Copy link.");
+        });
+        return;
+      }
       if (act === "copy") {
         if (!navigator.clipboard || !window.ClipboardItem) { say("This browser cannot copy images; use Download."); return; }
         // Safari wants the ClipboardItem made inside the tap, holding a promise of the image.

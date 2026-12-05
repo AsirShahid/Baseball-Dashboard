@@ -38,14 +38,15 @@ def game_bars(values, wins=None, average=None, width=720, height=120, labels=Non
     return Markup("".join(parts))
 
 
-def trend(series, x_labels, width=720, height=220, percent=False, digits=1):
-    """Lines over a shared x axis. series: [(name, color, [value or None])]."""
+def trend(series, x_labels, width=720, height=220, percent=False, digits=1, ticks=10):
+    """Lines over a shared x axis. series: [(name, color, [value or None])].
+    ticks: about how many x labels fit (fewer on a narrow chart)."""
     points = [value for _, _, values in series for value in values if value is not None]
     if not points or not x_labels:
         return Markup("")
     lo, hi = min(points), max(points)
     pad = (hi - lo) * 0.12 or abs(hi) * 0.1 or 1
-    lo, hi = lo - pad, hi + pad
+    lo, hi = (max(lo - pad, 0) if lo >= 0 else lo - pad), hi + pad   # a count does not dip below zero
     left, right, top, bottom = 44, 12, 10, 24
     plot_w, plot_h = width - left - right, height - top - bottom
     count = len(x_labels)
@@ -65,9 +66,13 @@ def trend(series, x_labels, width=720, height=220, percent=False, digits=1):
         level = y(value)
         parts.append(f'<line class="grid" x1="{left}" x2="{width - right}" y1="{level:.1f}" y2="{level:.1f}"/>')
         parts.append(f'<text class="tick" x="{left - 6}" y="{level + 3:.1f}" text-anchor="end">{show(value)}</text>')
-    every = max(1, round(count / 10))
+    every = max(1, round(count / ticks))
     for index, label in enumerate(x_labels):
-        if index % every == 0 or index == count - 1:
+        # The last one is always named, so the regular label just before it steps aside.
+        if index == count - 1 or (index % every == 0 and count - 1 - index >= every):
+            if index == count - 1 and count > 1:    # ends at the chart's edge: centred, it lost its last letter
+                parts.append(f'<text class="tick" x="{width - 1}" y="{height - 6}" text-anchor="end">{escape(label)}</text>')
+                continue
             parts.append(f'<text class="tick" x="{x(index):.1f}" y="{height - 6}" text-anchor="middle">{escape(label)}</text>')
     for name, color, values in series:
         run, runs = [], []

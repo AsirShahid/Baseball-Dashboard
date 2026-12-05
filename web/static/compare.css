@@ -1,0 +1,92 @@
+/* Compare page (templates/compare.html, templates/_compare_board.html, web/compareboard.py).
+   The same file runs on the basketball and baseball sites. */
+.cmp-bar { margin: 0 0 12px; }
+.cmp-bar .picker input { width: min(300px, 100%); }
+.cmp-bar .picker .results { left: 0; right: auto; top: 38px; }
+.cmp-empty { margin-top: 14px; }
+.cmp-empty .presets { justify-content: center; margin-top: 12px; }
+
+/* The board beside its charts when there is room for both (one or two columns picked). */
+.cmp-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (min-width: 1100px) {
+  .cmp-layout.side { grid-template-columns: minmax(0, calc(210px + var(--n) * 270px)) minmax(320px, 1fr); }
+  .cmp-layout.side .cmp-charts { grid-template-columns: minmax(0, 640px); }
+  .cmp-layout.alone { grid-template-columns: minmax(0, calc(210px + var(--n) * 270px)); }
+  /* A wide board (three or four columns) has room for each stat's full description. */
+  .cmp-layout:not(.side):not(.alone) .cmp-corner { width: 300px; }
+}
+
+.cmp { --c1: #f97316; --c2: #38bdf8; --c3: #a3e635; --c4: #e879f9; position: relative; padding: 0; }
+.cmp .c1 { --c: var(--c1); } .cmp .c2 { --c: var(--c2); } .cmp .c3 { --c: var(--c3); } .cmp .c4 { --c: var(--c4); }
+.cmp-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px 10px 16px; border-bottom: 1px solid var(--line); }
+.cmp-ctx { min-width: 0; font-weight: 600; color: var(--dim); }
+.cmp-actions { position: relative; flex: none; }
+.cmp-share { gap: 7px; color: var(--text); }
+
+.cmp-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.cmp-corner { width: 210px; }
+.cmp-who { position: relative; padding: 18px 8px 14px; font-weight: 400; vertical-align: top; text-align: center; }
+.cmp-id { display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 0; }
+.cmp-face { position: relative; display: grid; place-items: center; width: 68px; height: 68px; border-radius: 50%; background: var(--raised);
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4.5px var(--c); flex: none; }
+.cmp-face .ini { color: var(--dim); font-weight: 650; font-size: 21px; letter-spacing: 0.02em; }
+.cmp-face img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; object-position: center top; background: var(--raised); }
+.cmp-face.logo img { inset: 16%; width: 68%; height: 68%; border-radius: 0; object-fit: contain; }
+.cmp-name { max-width: 100%; font-size: 15.5px; font-weight: 650; letter-spacing: -0.01em; line-height: 1.2; overflow-wrap: anywhere; }
+.cmp-id:hover .cmp-name { color: var(--accent); }
+.cmp-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 8px; margin-top: 5px; color: var(--muted); font-size: 12px; line-height: 1.3; }
+.cmp-meta .tlink { color: var(--dim); gap: 5px; }
+.cmp-x { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; color: var(--muted); font-size: 18px; line-height: 1; }
+.cmp-x:hover { color: var(--bad); background: var(--raised); }
+
+.cmp-table tbody th, .cmp-table tbody td { border-top: 1px solid var(--line-soft); }
+.cmp-table tbody tr:hover > * { background: var(--raised); }
+.cmp-table tbody th { padding: 6px 8px 6px 16px; text-align: left; font-weight: 400; min-width: 0; }
+.cmp-table tbody th b { display: block; font-size: 13px; font-weight: 650; }
+.cmp-table tbody th span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--muted); font-size: 11.5px; line-height: 1.3; }
+.cmp-table td { padding: 7px 10px 9px; text-align: center; }
+.cmp-table .v { display: block; font-size: 14.5px; font-weight: 550; line-height: 1.25; white-space: nowrap; }
+.cmp-table .v.none { color: var(--muted); font-weight: 400; }
+.cmp-table .best .v { color: var(--good); font-weight: 700; }
+.cmp-table .bar { position: relative; display: block; height: 4px; max-width: 170px; margin: 5px auto 0; border-radius: 2px; background: var(--line); overflow: hidden; }
+.cmp-table .bar i { position: absolute; top: 0; bottom: 0; min-width: 2px; border-radius: 2px; background: var(--c); }
+.cmp-note { margin: 0; padding: 9px 16px 11px; border-top: 1px solid var(--line-soft); color: var(--muted); font-size: 12px; }
+/* The Share image's source: in the page (the image is drawn from its computed styles) but never seen. */
+.cmp-card-src { position: absolute; left: 0; top: 0; width: 0; height: 0; overflow: hidden; pointer-events: none; }
+
+/* Share menu (static/chartimage.js), as under the chart's camera button. */
+.cmp-actions .imgmenu { position: absolute; right: 0; top: 38px; z-index: 30; display: flex; flex-direction: column; min-width: 190px; padding: 4px;
+  background: var(--raised); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5); }
+.cmp-actions .imgmenu[hidden] { display: none; }
+.cmp-actions .imgmenu button { text-align: left; min-height: 38px; padding: 0 12px; background: none; border: 0; border-radius: 7px;
+  color: var(--text); font: inherit; font-size: 13.5px; cursor: pointer; }
+.cmp-actions .imgmenu button:hover, .cmp-actions .imgmenu button:focus-visible { background: var(--line-soft); outline: none; }
+.cmp-actions .imgmenu-status { color: var(--muted); font-size: 11.5px; padding: 3px 12px 5px; }
+.cmp-actions .imgmenu-status:empty { display: none; }
+
+/* Trend charts: side by side under a wide board, stacked beside a narrow one. */
+.cmp-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; min-width: 0; }
+.cmp-charts.one { grid-template-columns: minmax(0, 780px); }
+.cmp-chart { padding: 12px 14px 10px; min-width: 0; }
+.cmp-chart h2 { font-size: 14px; margin: 0 0 6px; }
+.cmp-chart .legend { margin-bottom: 4px; font-size: 12px; }
+.cmp-chart .sub { font-size: 11.5px; margin-top: 2px; }
+
+@media (max-width: 700px) {
+  .cmp-corner { width: 88px; }
+  .cmp-top { padding: 8px 8px 8px 12px; }
+  .cmp-who { padding: 14px 3px 10px; }
+  .cmp-face { width: 46px; height: 46px; box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--c); }
+  .cmp-face .ini { font-size: 15px; }
+  .cmp-id { gap: 8px; }
+  .cmp-name { font-size: 12.5px; }
+  .cmp-meta { font-size: 11px; gap: 1px 5px; }
+  .cmp-meta .logo { width: 14px; height: 14px; }
+  .cmp-x { top: 0; right: 0; width: 26px; height: 26px; font-size: 16px; }
+  .cmp-table tbody th { padding: 6px 0 6px 10px; }
+  .cmp-table tbody th b { font-size: 11.5px; overflow-wrap: anywhere; }
+  .cmp-table tbody th span { display: none; }
+  .cmp-table td { padding: 7px 4px 9px; }
+  .cmp-table .v { font-size: 13.5px; }
+  .cmp-note { padding: 8px 12px 10px; }
+}

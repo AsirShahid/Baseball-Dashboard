@@ -5,7 +5,7 @@ import numpy as np
 
 from pipeline import teams as T
 
-from . import db, queries, ranges
+from . import compareboard, db, fmt, queries, ranges
 
 PRESETS = {
     "team": [
@@ -522,7 +522,20 @@ COMPARE_STATS = {
 }
 
 
+# Whole careers by age under the board: (stat, title, shown as a percentage).
+COMPARE_TRENDS = {
+    "bat": [("WAR", "fWAR by age", False), ("wRC+", "wRC+ by age", False), ("HR", "Home runs by age", False)],
+    "pit": [("WAR", "fWAR by age", False), ("ERA+", "ERA+ by age", False), ("K-BB%", "K-BB% by age", True)],
+}
+# A rate from less playing time than this is left off its chart (a 300 wRC+ from five September trips).
+COMPARE_TREND_FLOOR = {"bat": ("PA", 100), "pit": ("IP", 20)}
+
+
 def compare(pids, kind, lo, hi) -> dict:
+    """The Compare page: the board (web/compareboard.py), its picks and the charts under it.
+    Called by the view, inside a request: it makes the links the board carries."""
+    from flask import current_app, url_for
+
     stats = tuple(COMPARE_STATS[kind])
     t = db.table(kind, lo, hi, stats)
     index = {r["pid"]: i for i, r in enumerate(t.ident)}
@@ -539,13 +552,68 @@ def compare(pids, kind, lo, hi) -> dict:
         for s in stats:
             v = t.cols[s][i] if i is not None else np.nan
             values[s].append(None if np.isnan(v) else float(v))
-    rows = []
-    for s in stats:
-        c = queries.column(kind, s)
-        if c is None:
-            continue
-        vals = values[s]
-        present = [v for v in vals if v is not None]
-        best = (max(present) if c["better"] else min(present)) if len(present) > 1 else None
-        rows.append({"col": c, "values": vals, "best": best})
-    return {"players": players, "rows": rows}
+    columns = [c for c in (queries.column(kind, s) for s in stats) if c is not None]
+    what = "hitting" if kind == "bat" else "pitching"
+    url_with = current_app.jinja_env.globals["url_with"]
+    entries = []
+    for pl in players:
+        first, _, last = pl["span"].partition("\u2013")
+        team = None
+        if pl["missing"]:
+            meta = f"No {what} in {queries.span_label(lo, hi).lower() if lo != hi else lo}"
+        elif lo != hi:
+            meta = first if first == last else pl["span"]
+        elif pl["team"] == T.MULTI_TEAM:
+            meta = "2+ teams"
+        else:
+            meta = ""
+            team = {"text": pl["team"], "logo": queries.logo_url(pl["team"], lo),
+                    "href": url_for("site.team", code=pl["team"], season=lo)}
+        entries.append({"name": pl["name"], "href": url_for("site.player", pid=pl["pid"]),
+                        "remove": url_with(p=",".join(str(other["pid"]) for other in players if other is not pl)),
+                        "photo": _compare_photo(pl["pid"]), "meta": meta, "team": team})
+    board = compareboard.build(
+        entries,
+        [{"head": c["head"], "name": c["name"], "better": c["better"], "values": values[c["key"]],
+          "texts": [fmt.fmt(v, c["fmt"], c["key"]) for v in values[c["key"]]]} for c in columns],
+        sub=f"{'Batting' if kind == 'bat' else 'Pitching'} \u00b7 {queries.span_label(lo, hi)}",
+        note="Green: the best in its row. Bars: each number against the row's largest. Totals and rates over the chosen seasons.",
+        source="Data: FanGraphs, Baseball-Reference (bWAR)") if entries else None
+    ages, trends = _compare_trends(players, kind)
+    return {"board": board, "ages": ages, "trends": trends,
+            "trend_floor": "{1} {0}".format(*COMPARE_TREND_FLOOR[kind])}
+
+
+def _compare_photo(pid):
+    """A face for the board: his headshot kept on this server (pipeline/headshots.py), else none
+    and the board shows his initials. Not a Commons photo (a row with a source page): it needs the
+    credit line that only the player page carries, and the Share image could not carry it."""
+    photo = queries.photos().get(pid)
+    return photo["url"] if photo and not photo["page"] else None
+
+
+def _compare_trends(players, kind):
+    """(ages, [(title, series, percent)]): each pick's seasons by his age, whole career whatever
+    span the board shows, so Ruth and Judge share an axis."""
+    counted, floor = COMPARE_TREND_FLOOR[kind]
+    stats = tuple(dict.fromkeys([stat for stat, _, _ in COMPARE_TRENDS[kind]] + [counted]))
+    careers = []
+    for pl in players:
+        found = db.rows("SELECT season, i, age FROM rows WHERE pid = ? AND kind = ? AND season > 0 ORDER BY season",
+                        pl["pid"], kind)
+        careers.append({int(r["age"]): queries._row_values(kind, r["season"], r["i"], stats) for r in found if r["age"]})
+    seen = sorted({age for career in careers for age in career})
+    if not seen:
+        return [], []
+    ages = list(range(seen[0], seen[-1] + 1))
+    trends = []
+    for stat, title, percent in COMPARE_TRENDS[kind]:
+        rate = queries.rule_of(stat, kind) is not None
+        series = []
+        for number, (pl, career) in enumerate(zip(players, careers)):
+            line = [None if age not in career or (rate and (career[age].get(counted) or 0) < floor) else career[age].get(stat)
+                    for age in ages]
+            series.append((pl["name"], compareboard.COLORS[number], line))
+        if any(value is not None for _, _, line in series for value in line):
+            trends.append((title, series, percent))
+    return [str(age) for age in ages], trends

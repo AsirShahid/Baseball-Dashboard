@@ -1,33 +1,42 @@
 {% extends "base.html" %}
 {% import "_macros.html" as m with context %}
-{% block title %}Compare{% endblock %}
+{% block title %}{{ data.board.title if data and data.board else 'Compare' }}{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset('compare.css') }}">{% endblock %}
 {% block main %}
+{% set board = data.board if data else none %}
 <div class="head">
   <div><h1>Compare</h1><div class="sub">Up to four players side by side · {{ span_label(lo, hi) }}</div></div>
-  <div class="toolbar" style="margin:0">{{ m.span_picker(lo, hi) }}</div>
 </div>
-<div class="toolbar">
+<div class="toolbar cmp-bar">
   {{ m.seg('kind', kinds.items(), kind) }}
+  {% if not board or board.n < 4 %}
   <div class="search picker" style="margin:0">
-    <input type="search" placeholder="Add a player" autocomplete="off" data-search="#pick-results" data-pick="p" aria-label="Add a player">
+    <input type="search" placeholder="{{ 'Add a player' if board else 'Type a player name' }}" autocomplete="off" data-search="#pick-results" data-pick="p" aria-label="Add a player">
     <div id="pick-results" class="results" hidden></div>
   </div>
+  {% endif %}
 </div>
-{% if data and data.players %}
-<div class="picked">{% for pl in data.players %}<span class="chip">{{ m.plink(pl.pid, pl.name) }}<a href="{{ url_with(p=(pids|reject('equalto', pl.pid)|join(','))) }}" title="Remove">&times;</a></span>{% endfor %}</div>
-<div class="table-wrap">
-<table class="stats">
-<thead><tr><th class="t">Stat</th>{% for pl in data.players %}<th>{{ pl.name }}<div class="muted" style="text-transform:none;font-weight:400">{% if pl.missing %}no {{ 'hitting' if kind == 'bat' else 'pitching' }} in this span{% else %}{{ pl.span }}{% endif %}</div></th>{% endfor %}</tr></thead>
-<tbody>
-{% for row in data.rows %}
-<tr><td class="t" title="{{ row.col.name }}">{{ row.col.head }}</td>
-{% for v in row['values'] %}<td class="{{ 'best' if row.best is not none and v == row.best }}">{{ v|f(row.col.fmt, row.col.key) }}</td>{% endfor %}</tr>
-{% endfor %}
-</tbody>
-</table>
+<div class="toolbar cmp-bar">{{ m.span_picker(lo, hi) }}</div>
+{% if board %}
+<div class="cmp-layout{{ ' side' if board.n <= 2 and data.trends else ' alone' if board.n <= 2 }}" style="--n:{{ board.n }}">
+  {% include "_compare_board.html" %}
+  {% if data.trends %}
+  <div class="cmp-charts">
+    {% for title, series, percent in data.trends %}
+    <section class="card cmp-chart">
+      <h2>{{ title }}</h2>
+      <div class="legend">{% for name, color, values in series %}<span><i style="background:{{ color }}"></i>{{ name }}</span>{% endfor %}</div>
+      {{ svg.trend(series, data.ages, width=440, height=200, percent=percent, ticks=7) }}
+      {% if loop.last %}<div class="sub">Whole careers, whatever seasons the board covers. A rate is left out for a season under {{ data.trend_floor }}.</div>{% endif %}
+    </section>
+    {% endfor %}
+  </div>
+  {% endif %}
 </div>
-<p class="sub">Green: best of the group. Totals and rates over the chosen seasons; "All time" compares whole careers.</p>
 {% else %}
-<div class="card empty">Search for a player above to start. Try <a href="{{ url_for('site.compare', p='1011327,1014040') }}">Babe Ruth and Ted Williams</a> or <a href="{{ url_for('site.compare', p='15640,19755') }}">Aaron Judge and Shohei Ohtani</a>.</div>
+<div class="card empty cmp-empty">Search for a player above to start.
+  <div class="presets"><a class="btn" href="{{ url_for('site.compare', p='1011327,1014040') }}">Babe Ruth vs Ted Williams</a><a class="btn" href="{{ url_for('site.compare', p='15640,19755') }}">Aaron Judge vs Shohei Ohtani</a></div>
+</div>
 {% endif %}
 {% endblock %}
+{% block scripts %}{% if data and data.board %}<script src="{{ asset('chartimage.js') }}" defer></script><script src="{{ asset('compare.js') }}" defer></script>{% endif %}{% endblock %}

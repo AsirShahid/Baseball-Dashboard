@@ -1,0 +1,36 @@
+{# The Compare board (web/compareboard.py): one column per pick, one stat per row, a bar under each
+   number in the column's colour. The Share button's image is the hidden card at the end
+   (static/compare.js). The same file runs on the basketball and baseball sites. #}
+<section class="card cmp" id="cmp" style="--n:{{ board.n }}">
+  <div class="cmp-top">
+    <div class="cmp-ctx">{{ board.sub }}</div>
+    <div class="cmp-actions"><button type="button" class="btn cmp-share" id="cmp-share" title="Save, copy or share this comparison as an image"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3.5M7.5 8 12 3.5 16.5 8M5 12.5v6a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5v-6"/></svg><span>Share</span></button></div>
+  </div>
+  <table class="cmp-table">
+    <thead><tr>
+      <td class="cmp-corner"></td>
+      {% for e in board.entries %}
+      <th scope="col" class="cmp-who c{{ loop.index }}">
+        <a class="cmp-x" href="{{ e.remove }}" title="Remove {{ e.name }}" aria-label="Remove {{ e.name }}">&times;</a>
+        <a class="cmp-id" href="{{ e.href }}">
+          <span class="cmp-face{{ ' logo' if e.logo and not e.photo }}"><span class="ini" aria-hidden="true">{{ e.initials }}</span>{% if e.photo or e.logo %}<img src="{{ e.photo or e.logo }}" alt="" decoding="async" onerror="this.remove()">{% endif %}</span>
+          <span class="cmp-name">{{ e.name }}</span>
+        </a>
+        <span class="cmp-meta">{% if e.team %}<a class="tlink" href="{{ e.team.href }}">{% if e.team.logo %}<img class="logo" src="{{ e.team.logo }}" width="16" height="16" alt="">{% endif %}<span>{{ e.team.text }}</span></a>{% endif %}{% if e.meta %}<span>{{ e.meta }}</span>{% endif %}</span>
+      </th>
+      {% endfor %}
+    </tr></thead>
+    <tbody>
+    {% for r in board.rows %}
+    <tr>
+      <th scope="row" title="{{ r.name }}"><b>{{ r.head }}</b>{% if r.name %}<span>{{ r.name }}</span>{% endif %}</th>
+      {% for c in r.cells %}
+      <td class="c{{ loop.index }}{{ ' best' if c and c.best }}">{% if c %}<span class="v">{{ c.text }}</span><span class="bar"><i style="left:{{ c.left }}%;width:{{ c.width }}%"></i></span>{% else %}<span class="v none">&ndash;</span>{% endif %}</td>
+      {% endfor %}
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if board.note %}<p class="cmp-note">{{ board.note }}</p>{% endif %}
+  <div class="cmp-card-src" aria-hidden="true" data-title="{{ board.title }}" data-sub="{{ board.sub }}" data-source="{{ board.source }}">{{ board.card }}</div>
+</section>
